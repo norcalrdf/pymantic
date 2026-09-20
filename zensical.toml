@@ -15,6 +15,7 @@ nav = [
     {"Overview" = "contents.md"},
     "modules/primitives.md",
     "modules/parsers.md",
+    "modules/compare.md",
     "modules/serializers.md",
     "modules/rdf.md",
   ]},

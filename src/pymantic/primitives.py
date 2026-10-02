@@ -11,10 +11,8 @@ __all__ = [
     "Dataset",
     "PrefixMap",
     "TermMap",
-    "parse_curie",
     "is_language",
     "lang_match",
-    "to_curie",
     "Profile",
 ]
 
@@ -25,8 +23,7 @@ import itertools
 from operator import itemgetter
 
 from pymantic.serializers import nt_escape, validate_language
-import pymantic.uri_schemes as uri_schemes
-from pymantic.util import quote_normalized_iri
+from pymantic.util import ABSOLUTE_IRI, quote_normalized_iri
 
 
 def is_language(lang):
@@ -53,72 +50,6 @@ def lang_match(lang1, lang2):
     return lang1[0] == lang2[0] and (
         lang1[2] == "" or lang2[2] == "" or lang1[2] == lang2[2]
     )
-
-
-def parse_curie(curie, prefixes):
-    """Parse a CURIE within the context of the given namespaces.
-
-    Will also accept explicit URIs and return them as a NamedNode.
-
-    Specifically:
-
-    1) If the CURIE is not of the form [stuff] and the prefix is in the list of
-       standard URIs, it is returned unchanged as a NamedNode.
-    2) Otherwise, the CURIE is parsed by the rules of CURIE Syntax 1.0:
-       http://www.w3.org/TR/2007/WD-curie-20070307/ The default namespace is
-       the namespace keyed by the empty string in the namespaces dictionary.
-    3) If the CURIE's namespace cannot be resolved, a ValueError is raised.
-    """
-    definitely_curie = False
-    if curie[0] == "[" and curie[-1] == "]":
-        curie = curie[1:-1]
-        definitely_curie = True
-    prefix, sep, reference = curie.partition(":")
-    if not definitely_curie:
-        if prefix in uri_schemes.schemes:
-            return NamedNode(curie)
-    if not reference and "" in prefixes:
-        reference = prefix
-        return Prefix(prefixes[""])(reference)
-    if prefix in prefixes:
-        return Prefix(prefixes[prefix])(reference)
-    else:
-        raise ValueError(
-            f"Could not parse CURIE prefix {prefix} from prefixes {prefixes}"
-        )
-
-
-def parse_curies(curies, namespaces):
-    """Parse multiple CURIEs at once."""
-    for curie in curies:
-        yield parse_curie(curie, namespaces)
-
-
-def to_curie(uri, namespaces, seperator=":", explicit=False):
-    """Convert a URI to a CURIE using the prefixes defined in namespaces.
-
-    If there is no matching prefix, return the URI unchanged.
-
-    namespaces - a dictionary of prefix -> namespace mappings.
-
-    seperator - the character to use as the separator between the prefix and
-    the local name (the parameter is spelled seperator).
-
-    explicit - if True and the URI can be abbreviated, wrap the abbreviated
-    form in []s to indicate that it is definitely a CURIE.
-    """
-    matches = []
-    for prefix, namespace in namespaces.items():
-        if uri.startswith(namespace):
-            matches.append((prefix, namespace))
-    if len(matches) > 0:
-        prefix, namespace = sorted(matches, key=lambda pair: -len(pair[1]))[0]
-        curie = prefix + seperator + uri[len(namespace) :]
-        if explicit:
-            return f"[{curie}]"
-        else:
-            return curie
-    return uri
 
 
 class Triple(tuple):
@@ -638,39 +569,60 @@ class PrefixMap(collections.OrderedDict):
 
     >>> prefixes['rdfs'] = "http://www.w3.org/2000/01/rdf-schema#"
 
-    Resolve a known CURIE
+    Resolve a prefixed name
 
     >>> prefixes.resolve("rdfs:label")
     NamedNode(<http://www.w3.org/2000/01/rdf-schema#label>)
 
-    Shrink an IRI for a known CURIE into a CURIE
+    Shrink an IRI to a prefixed name
 
     >>> prefixes.shrink("http://www.w3.org/2000/01/rdf-schema#label")
     'rdfs:label'
 
-    Resolving a CURIE with an empty prefix and no default prefix raises
-    ValueError. Set the default prefix to resolve one
+    A value whose prefix isn't declared is taken as an absolute IRI
+
+    >>> prefixes.resolve("urn:isbn:0451450523")
+    NamedNode(<urn:isbn:0451450523>)
+
+    Set the default prefix and resolve a name with an empty prefix
 
     >>> prefixes.setDefault("http://example.org/bob#")
     >>> prefixes.resolve(":me")
     NamedNode(<http://example.org/bob#me>)
     """
 
-    def resolve(self, curie):
-        """Return the IRI for a valid CURIE whose prefix is known.
+    def resolve(self, value):
+        """Expand a prefixed name (for example "rdfs:label") to an IRI (for
+        example "http://www.w3.org/2000/01/rdf-schema#label").
 
-        For example, given "rdfs:label", return
-        "http://www.w3.org/2000/01/rdf-schema#label".
-        """
-        return parse_curie(curie, self)
+        This follows JSON-LD's compact IRI expansion: a value whose part after
+        the first colon starts with "//" is an absolute IRI; otherwise a
+        declared prefix is expanded; otherwise a value that is syntactically
+        an absolute IRI is returned as one. A value with no colon uses the
+        default prefix. Anything else raises ValueError."""
+        prefix, colon, suffix = value.partition(":")
+        if not colon:
+            prefix, suffix = "", value
+        if not suffix.startswith("//") and prefix in self:
+            return Prefix(self[prefix])(suffix)
+        if colon and ABSOLUTE_IRI.match(value):
+            return NamedNode(value)
+        raise ValueError(f"Could not resolve {value!r} with prefixes {dict(self)}")
 
     def shrink(self, iri):
-        """Return a CURIE for an IRI whose prefix is known.
-
-        For example, given "http://www.w3.org/2000/01/rdf-schema#label",
-        return "rdfs:label". If no prefix is known, return the original IRI.
-        """
-        return to_curie(iri, self)
+        """Given an IRI for which a prefix is known (for example
+        "http://www.w3.org/2000/01/rdf-schema#label") this method returns a
+        prefixed name (for example "rdfs:label"). The longest matching
+        namespace wins. If no prefix is known the original IRI is returned."""
+        matches = [
+            (prefix, namespace)
+            for prefix, namespace in self.items()
+            if iri.startswith(namespace)
+        ]
+        if not matches:
+            return iri
+        prefix, namespace = max(matches, key=lambda match: len(match[1]))
+        return prefix + ":" + iri[len(namespace) :]
 
     def addAll(self, other, override=False):
         if override:
@@ -682,10 +634,8 @@ class PrefixMap(collections.OrderedDict):
         return self
 
     def setDefault(self, iri):
-        """Set the IRI to be used when resolving CURIEs without a prefix.
-
-        For example ":this".
-        """
+        """Set the iri to be used when resolving names without a prefix, for
+        example ":this"."""
         self[""] = iri
 
 
@@ -770,7 +720,8 @@ class TermMap(dict):
 
 
 class Profile:
-    """An easy to use context for negotiating between CURIEs, Terms and IRIs."""
+    """Profiles provide an easy to use context for negotiating between
+    prefixed names, terms and IRIs."""
 
     def __init__(self, prefixes=None, terms=None):
         self.prefixes = prefixes or PrefixMap()
@@ -781,7 +732,8 @@ class Profile:
             self.prefixes["xsd"] = "http://www.w3.org/2001/XMLSchema#"
 
     def resolve(self, toresolve):
-        """Return the IRI for a Term or CURIE.
+        """Given a term or prefixed name this method will return an IRI, or
+        null if it cannot be resolved.
 
         If toresolve contains a : (colon), return the result of calling
         prefixes.resolve(toresolve), which raises ValueError for an unknown
@@ -801,11 +753,9 @@ class Profile:
         self.terms.setDefault(iri)
 
     def setDefaultPrefix(self, iri):
-        """Set the default prefix for use when resolving CURIEs without a prefix.
-
-        For example ":me". This is identical to calling the setDefault method
-        on prefixes.
-        """
+        """This method sets the default prefix for use when resolving names
+        without a prefix, for example ":me", it is identical to calling the
+        setDefault method on prefixes."""
         self.prefixes.setDefault(iri)
 
     def setTerm(self, term, iri):

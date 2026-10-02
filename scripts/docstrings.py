@@ -13,8 +13,8 @@ Run from the repository root with `python -m doctest scripts/docstrings.py`.
 '[`bare_literals`][pymantic.rdf.Resource.bare_literals]'
 >>> render(":class:`~pymantic.primitives.Graph`", graph)
 '[`Graph`][pymantic.primitives.Graph]'
->>> render(":func:`parse_curie`", graph)
-'[`parse_curie`][pymantic.primitives.parse_curie]'
+>>> render(":func:`is_language`", graph)
+'[`is_language`][pymantic.primitives.is_language]'
 >>> render("``:class:`Graph```", graph)
 '``:class:`Graph```'
 >>> print(render("Usage::\n\n  x = 1\n\n  print(':class:`Graph`')", graph))

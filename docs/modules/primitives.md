@@ -9,4 +9,8 @@ quads to represent that extra field. These types build on the W3C
     For example, use a named node for the predicate and keep literals in
     the object position.
 
+An undeclared prefix can be read as an absolute IRI scheme.
+[`UnknownSchemeWarning`](#pymantic.primitives.UnknownSchemeWarning) flags
+unregistered schemes so you can spot a mistyped prefix.
+
 ::: pymantic.primitives

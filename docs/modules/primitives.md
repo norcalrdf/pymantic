@@ -94,6 +94,10 @@ A quad adds a graph name to a triple. These types build on the W3C
 
 ## Helper functions
 
+An undeclared prefix can be read as an absolute IRI scheme.
+[`UnknownSchemeWarning`](#pymantic.primitives.UnknownSchemeWarning) flags
+unregistered schemes so you can spot a mistyped prefix.
+
 ::: pymantic.primitives
     options:
       heading_level: 3

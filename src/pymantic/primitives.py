@@ -558,23 +558,22 @@ def _pattern_ids(dictionary, subject, predicate, object):
     """
     # Unrolled, since every read calls this: about 30 ns faster than a
     # loop building a list on CPython, and twice as fast on PyPy.
+    # Validated before any lookup so a bad pattern raises whatever the
+    # graph happens to contain.
+    for term in (subject, predicate, object):
+        if isinstance(term, Triple):
+            _check_triple_term_bound(term)
     lookup = dictionary.lookup
     s = p = o = None
     if subject is not None:
-        if isinstance(subject, Triple):
-            _check_triple_term_bound(subject)
         s = lookup(subject)
         if s is None:
             return None
     if predicate is not None:
-        if isinstance(predicate, Triple):
-            _check_triple_term_bound(predicate)
         p = lookup(predicate)
         if p is None:
             return None
     if object is not None:
-        if isinstance(object, Triple):
-            _check_triple_term_bound(object)
         o = lookup(object)
         if o is None:
             return None

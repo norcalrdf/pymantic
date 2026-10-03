@@ -216,6 +216,12 @@ class Triple(tuple):
     predicate = property(itemgetter(1))
     object = property(itemgetter(2))
 
+    interfaceName = "Triple"
+
+    def toNT(self):
+        """The N-Triples form of this triple as a triple term."""
+        return f"<<( {self.subject.toNT()} {self.predicate.toNT()} {self.object.toNT()} )>>"
+
     def __str__(self):
         return f"{self.subject.toNT()} {self.predicate.toNT()} {self.object.toNT()} .\n"
 
@@ -535,6 +541,16 @@ class _MappedTerms(dict):
         return mapped
 
 
+def _check_triple_term_bound(triple):
+    """A triple term can only be looked up whole, so None cannot stand for a
+    wildcard anywhere inside one. Only the object position can nest."""
+    for term in triple:
+        if term is None:
+            raise ValueError("a triple term in a pattern must be fully bound")
+    if isinstance(triple.object, Triple):
+        _check_triple_term_bound(triple.object)
+
+
 def _pattern_ids(dictionary, subject, predicate, object):
     """Return the ids of a match pattern, keeping None as the wildcard.
 
@@ -545,14 +561,20 @@ def _pattern_ids(dictionary, subject, predicate, object):
     lookup = dictionary.lookup
     s = p = o = None
     if subject is not None:
+        if isinstance(subject, Triple):
+            _check_triple_term_bound(subject)
         s = lookup(subject)
         if s is None:
             return None
     if predicate is not None:
+        if isinstance(predicate, Triple):
+            _check_triple_term_bound(predicate)
         p = lookup(predicate)
         if p is None:
             return None
     if object is not None:
+        if isinstance(object, Triple):
+            _check_triple_term_bound(object)
         o = lookup(object)
         if o is None:
             return None

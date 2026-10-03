@@ -204,3 +204,22 @@ def test_stream_keeps_line_separator_character_in_a_literal():
     text = '<http://e/s> <http://e/p> "a\u2028b" .\n'
     ds = linetrig_parser.parse(StringIO(text))
     assert len(ds) == 1
+
+
+def test_triple_terms_and_direction_round_trip():
+    line = (
+        "<http://e/g> { _:r <http://e/reifies> "
+        '<<( _:s <http://e/p> <<( <http://e/a> <http://e/b> "c"@en--ltr )>> )>> . }\n'
+    )
+    ds = linetrig_parser.parse(line)
+    (quad,) = ds
+    assert quad.graph == G
+    inner = quad.object
+    assert isinstance(quad.subject, BlankNode) and isinstance(inner.subject, BlankNode)
+    assert inner.object.object.direction == "ltr"
+    out = StringIO()
+    serialize_linetrig(ds, out)
+    # The parser gives blank nodes fresh labels; the rest is written back as read.
+    assert out.getvalue() == line.replace("_:r", quad.subject.toNT()).replace(
+        "_:s", inner.subject.toNT()
+    )

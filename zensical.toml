@@ -5,12 +5,13 @@ site_url = "https://pymantic.readthedocs.io/en/latest/"
 repo_url = "https://github.com/norcalrdf/pymantic"
 use_directory_urls = false
 exclude_docs = """
+superpowers/
 _build/
 requirements.txt
 """
 nav = [
   {"Getting started" = "index.md"},
-  {"Guides" = ["graph-comparison.md"]},
+  {"Guides" = ["graph-comparison.md", "line-trig.md"]},
   {"API reference" = [
     {"Overview" = "contents.md"},
     "modules/primitives.md",

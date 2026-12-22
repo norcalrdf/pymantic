@@ -21,6 +21,7 @@ __all__ = [
 ]
 
 from collections import Counter, defaultdict
+from functools import cache
 import hashlib
 
 from pymantic.primitives import (
@@ -224,22 +225,21 @@ class Molecule:
     def incident(self):
         """Prepare singleton statements only if explicitly requested."""
         if self._incident is None:
-            self.prepare({})
+            self.prepare()
         return self._incident
 
     @property
     def coding(self):
         """Allow direct refinement even on a singleton."""
         if self._coding is None:
-            self.prepare({})
+            self.prepare()
         return self._coding
 
-    def prepare(self, term_codes):
+    def prepare(self, encode=term_code):
         """Fill in ``incident`` and ``coding``.
 
-        Call this once ``nodes`` and ``statements`` are complete. ``term_codes`` caches
-        :func:`term_code` for the length of one comparison and is shared by
-        all its molecules.
+        Call once nodes and statements are complete. The encoder maps each
+        ground term key to its integer code.
         """
         self._incident = {node: [] for node in self.nodes}
         for statement in self.statements:
@@ -250,10 +250,7 @@ class Molecule:
                     if term not in blanks:
                         blanks.append(term)
                 else:
-                    code = term_codes.get(term)
-                    if code is None:
-                        code = term_codes[term] = term_code(term)
-                    term = code
+                    term = encode(term)
                 coded.append(term)
             coded = tuple(coded)
             for node in blanks:
@@ -315,10 +312,11 @@ def molecules(statements):
             if isinstance(term, BlankNode):
                 by_root[parent[term]].statements.append(statement)
                 break
-    term_codes = {}
+    # Share codes across components only for this decomposition.
+    encode = cache(term_code)
     for molecule in by_root.values():
         if len(molecule.nodes) > 1:
-            molecule.prepare(term_codes)
+            molecule.prepare(encode)
     return list(by_root.values())
 
 

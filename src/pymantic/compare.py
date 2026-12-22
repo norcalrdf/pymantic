@@ -20,7 +20,7 @@ __all__ = [
     "canonical_labels_and_order",
 ]
 
-from collections import Counter
+from collections import Counter, defaultdict
 import hashlib
 
 from pymantic.primitives import (
@@ -218,37 +218,48 @@ class Molecule:
     def __init__(self):
         self.nodes = []
         self.statements = []
-        self.incident = {}
-        self.coding = []
+        self._incident = self._coding = None
+
+    @property
+    def incident(self):
+        """Prepare singleton statements only if explicitly requested."""
+        if self._incident is None:
+            self.prepare({})
+        return self._incident
+
+    @property
+    def coding(self):
+        """Allow direct refinement even on a singleton."""
+        if self._coding is None:
+            self.prepare({})
+        return self._coding
 
     def prepare(self, term_codes):
-        """Fill in ``nodes``, ``incident`` and ``coding``.
+        """Fill in ``incident`` and ``coding``.
 
-        Call this once ``statements`` is complete. ``term_codes`` caches
+        Call this once ``nodes`` and ``statements`` are complete. ``term_codes`` caches
         :func:`term_code` for the length of one comparison and is shared by
         all its molecules.
         """
-        seen = {}
-        for statement in self.statements:
-            for term in statement:
-                if isinstance(term, BlankNode) and term not in seen:
-                    seen[term] = None
-        self.nodes = list(seen)
-        self.incident = {node: [] for node in self.nodes}
+        self._incident = {node: [] for node in self.nodes}
         for statement in self.statements:
             coded = []
+            blanks = []
             for term in statement:
-                if not isinstance(term, BlankNode):
+                if isinstance(term, BlankNode):
+                    if term not in blanks:
+                        blanks.append(term)
+                else:
                     code = term_codes.get(term)
                     if code is None:
                         code = term_codes[term] = term_code(term)
                     term = code
                 coded.append(term)
             coded = tuple(coded)
-            for node in seen.fromkeys(t for t in statement if isinstance(t, BlankNode)):
-                self.incident[node].append(coded)
-        self.coding = [
-            (node,) + coding_rows(node, self.incident[node]) for node in self.nodes
+            for node in blanks:
+                self._incident[node].append(coded)
+        self._coding = [
+            (node,) + coding_rows(node, self._incident[node]) for node in self.nodes
         ]
 
     def attachments(self):
@@ -284,21 +295,30 @@ def molecules(statements):
         return node
 
     for statement in statements:
-        blanks = [term for term in statement if isinstance(term, BlankNode)]
-        for node in blanks:
-            parent.setdefault(node, node)
-        for node in blanks[1:]:
-            parent[find(node)] = find(blanks[0])
+        first = None
+        for term in statement:
+            if isinstance(term, BlankNode):
+                parent.setdefault(term, term)
+                if first is None:
+                    first = term
+                elif first is not term:
+                    parent[find(term)] = find(first)
 
-    by_root = {}
+    by_root = defaultdict(Molecule)
+    # The union table already records nodes in first-encounter order.
+    for node in parent:
+        root = find(node)
+        parent[node] = root
+        by_root[root].nodes.append(node)
     for statement in statements:
         for term in statement:
             if isinstance(term, BlankNode):
-                by_root.setdefault(find(term), Molecule()).statements.append(statement)
+                by_root[parent[term]].statements.append(statement)
                 break
     term_codes = {}
     for molecule in by_root.values():
-        molecule.prepare(term_codes)
+        if len(molecule.nodes) > 1:
+            molecule.prepare(term_codes)
     return list(by_root.values())
 
 
@@ -461,6 +481,10 @@ def canonical_form(molecule, work_limit=None):
     visits (it cannot raise it).
     """
     budget = Budget(molecule, work_limit)
+    if len(molecule.nodes) == 1:
+        # The only position is zero. Preserve the cost of one refinement visit.
+        budget.spend(1)
+        return labelled_form(molecule, {molecule.nodes[0]: 0})
     codes = dict.fromkeys(molecule.nodes, 0)
     return individualize(molecule, codes, budget)
 

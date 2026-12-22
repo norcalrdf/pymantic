@@ -543,3 +543,39 @@ def test_undecidable_names_the_molecule():
     message = str(info.value)
     assert "10 blank nodes" in message
     assert "100 triples" in message
+
+
+def test_late_bridge_preserves_first_encounter_order_and_repeated_roles():
+    a, b, c, other = (BlankNode() for _ in range(4))
+    rows = [
+        (a, "p", a, ""),
+        (other, "p", "o", ""),
+        ("s", "q", b, c),
+        (b, "p", a, b),
+    ]
+    joined, separate = molecules(rows)
+    assert joined.nodes == [a, b, c]
+    assert separate.nodes == [other]
+    assert joined.statements == [rows[0], rows[2], rows[3]]
+    assert [len(joined.incident[node]) for node in joined.nodes] == [2, 2, 1]
+
+
+def test_singleton_graph_name_and_self_loop_cost_one_visit():
+    a = BlankNode()
+    (group,) = molecules([(a, "p", a, a), ("s", "q", "o", a)])
+    assert canonical_form(group, work_limit=1) == (
+        (("_:0", "p", "_:0", "_:0"), ("s", "q", "o", "_:0")),
+        {a: 0},
+    )
+    with pytest.raises(Undecidable, match="more than 0 node visits"):
+        canonical_form(group, work_limit=0)
+
+
+def test_singleton_can_still_be_refined_directly():
+    node = BlankNode()
+    rows = [(node, "p", node, "")]
+    (first,) = molecules(rows)
+    (second,) = molecules(rows)
+    assert len(first.incident[node]) == 1
+    assert refine(first, {node: 0}) == refine(second, {node: 0})
+    assert second.incident == first.incident

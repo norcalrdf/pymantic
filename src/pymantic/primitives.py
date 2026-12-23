@@ -257,7 +257,8 @@ class Literal(tuple):
     all compare equal, so ``Literal("v")`` and
     ``Literal("v", datatype=XSD_STRING)`` are one term.
 
-    Literals may not have both a datatype and a language."""
+    Only ``rdf:langString`` accepts a language tag, and it requires one.
+    """
 
     __slots__ = ()
 

@@ -610,8 +610,7 @@ class Graph:
         return self
 
     def add(self, triple):
-        """Adds the specified Triple to the graph. This method returns the
-        graph instance it was called on."""
+        """Add the triple and return this graph."""
         with self._lock:
             # First, so a view of a removed graph raises whatever the
             # triple, and interns nothing into its dataset's dictionary.
@@ -628,8 +627,7 @@ class Graph:
         return self
 
     def remove(self, triple):
-        """Removes the specified Triple from the graph. This method returns the
-        graph instance it was called on."""
+        """Remove the triple and return this graph."""
         with self._lock:
             self._check_index()
             if not isinstance(triple, tuple) or len(triple) != 3:
@@ -775,7 +773,7 @@ class Graph:
         return _triples(terms, ids)
 
     def toArray(self):
-        """Return the set of :py:class:`Triple` within the :py:class:`Graph`"""
+        """Return the triples in this graph as a frozenset."""
         return frozenset(self)
 
     def mapped_triples(self, fn):
@@ -1101,8 +1099,7 @@ class Dataset:
         return self._quads(terms, parts, version)
 
     def removeMatches(self, subject=None, predicate=None, object=None, graph=None):
-        """This method removes those triples in the current graph which match
-        the given arguments."""
+        """Remove all quads that match the given pattern."""
         with self._lock:
             pattern = _pattern_ids(self._dictionary, subject, predicate, object)
             if pattern is not None:

@@ -147,10 +147,11 @@ class Resource(metaclass=MetaResource):
 
     @classmethod
     def resolve(cls, key):
-        """Resolve a prefixed name or term with this class's prefixes, falling
-        back to the global profile for anything they don't expand. Raises
-        ValueError for an unknown term, which the global profile resolves to
-        None, since graph matching would treat None as a wildcard."""
+        """Resolve a name using the class prefixes, then the global profile.
+
+        Raise ValueError if the profile returns None for an unknown term.
+        Graph matching would otherwise treat None as a wildcard.
+        """
         expanded = cls.prefixes.expand(key)
         if expanded is not None:
             return expanded

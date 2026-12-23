@@ -562,19 +562,18 @@ class Dataset:
 
 
 class UnknownSchemeWarning(UserWarning):
-    """A prefixed name was resolved as an absolute IRI although its prefix is
-    neither declared nor a registered URI scheme, which usually means the
-    prefix is mistyped."""
+    """An undeclared prefix was interpreted as an unregistered URI scheme."""
 
 
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
 
 
 def _stacklevel_outside_package():
-    """Return the warnings.warn stacklevel, from the caller's point of view,
-    of the first frame outside pymantic. Prefixed names usually reach
-    PrefixMap.resolve through Profile, Resource or MetaResource, so a fixed
-    stacklevel would blame pymantic instead of the user's typo."""
+    """Return the warning stack level for the first caller outside pymantic.
+
+    A name can reach PrefixMap.resolve through Profile, Resource or
+    MetaResource. Walk past those frames to identify the caller.
+    """
     frame = inspect.currentframe()
     if frame is None:  # Interpreters without frame support.
         return 2
@@ -622,16 +621,13 @@ class PrefixMap(collections.OrderedDict):
     """
 
     def expand(self, value):
-        """Expand a value using only the prefixes this map declares, returning
-        None if it declares none that apply.
+        """Expand a name using declared prefixes, or return None if none apply.
 
-        A prefixed name (for example "rdfs:label") whose prefix is declared
-        expands to an IRI (for example
-        "http://www.w3.org/2000/01/rdf-schema#label"), unless the part after
-        the colon starts with "//", which marks an absolute IRI. A value with
-        no colon uses the default prefix, or failing that is a declared prefix
-        name and expands to its namespace. A NamedNode is already resolved
-        and is returned unchanged."""
+        Return a NamedNode unchanged. Expand a declared prefix such as
+        ``rdfs`` in ``rdfs:label`` unless the suffix begins with ``//``.
+        For a name without a colon, use the default prefix if set. Otherwise
+        a bare prefix name expands to its namespace.
+        """
         if isinstance(value, NamedNode):
             return value
         prefix, colon, suffix = value.partition(":")
@@ -645,11 +641,12 @@ class PrefixMap(collections.OrderedDict):
         return None
 
     def resolve(self, value):
-        """Resolve a prefixed name to an IRI by JSON-LD's compact IRI rule:
-        expand it with this map's prefixes, otherwise take a value that is
-        syntactically an absolute IRI as one, with an UnknownSchemeWarning if
-        its scheme isn't registered with IANA. Anything else raises
-        ValueError."""
+        """Resolve a name using the JSON-LD compact IRI rule.
+
+        Try :meth:`expand` first. If no prefix applies, accept an absolute
+        IRI and issue an UnknownSchemeWarning if its scheme is unregistered.
+        Raise ValueError if neither interpretation applies.
+        """
         expanded = self.expand(value)
         if expanded is not None:
             return expanded
@@ -666,10 +663,10 @@ class PrefixMap(collections.OrderedDict):
         raise ValueError(f"Could not resolve {value!r} with prefixes {dict(self)}")
 
     def shrink(self, iri):
-        """Given an IRI for which a prefix is known (for example
-        "http://www.w3.org/2000/01/rdf-schema#label") this method returns a
-        prefixed name (for example "rdfs:label"). The longest matching
-        namespace wins. If no prefix is known the original IRI is returned."""
+        """Shorten an IRI using the longest matching namespace.
+
+        Return the original IRI if no namespace matches.
+        """
         matches = [
             (prefix, namespace)
             for prefix, namespace in self.items()
@@ -690,8 +687,7 @@ class PrefixMap(collections.OrderedDict):
         return self
 
     def setDefault(self, iri):
-        """Set the iri to be used when resolving names without a prefix, for
-        example ":this"."""
+        """Set the namespace for names with an empty prefix, such as ``:me``."""
         self[""] = iri
 
 
@@ -776,8 +772,7 @@ class TermMap(dict):
 
 
 class Profile:
-    """Profiles provide an easy to use context for negotiating between
-    prefixed names, terms and IRIs."""
+    """A collection of prefix and term mappings for resolving names to IRIs."""
 
     def __init__(self, prefixes=None, terms=None):
         self.prefixes = prefixes or PrefixMap()
@@ -788,13 +783,12 @@ class Profile:
             self.prefixes["xsd"] = "http://www.w3.org/2001/XMLSchema#"
 
     def resolve(self, toresolve):
-        """Given a term or prefixed name this method will return an IRI, or
-        null if it cannot be resolved.
+        """Resolve a term or prefixed name to an IRI.
 
-        If toresolve contains a : (colon), return the result of calling
-        prefixes.resolve(toresolve), which raises ValueError for an unknown
-        prefix; otherwise return the result of calling
-        terms.resolve(toresolve), which returns None for an unknown term.
+        For values containing a colon, use :meth:`PrefixMap.resolve`, which
+        accepts absolute IRIs and raises ValueError for invalid names.
+        Otherwise use :meth:`TermMap.resolve`, which returns None for an
+        unknown term when no default vocabulary is set.
         """
         if ":" in toresolve:
             return self.prefixes.resolve(toresolve)
@@ -809,9 +803,7 @@ class Profile:
         self.terms.setDefault(iri)
 
     def setDefaultPrefix(self, iri):
-        """This method sets the default prefix for use when resolving names
-        without a prefix, for example ":me", it is identical to calling the
-        setDefault method on prefixes."""
+        """Set the default namespace for names with an empty prefix."""
         self.prefixes.setDefault(iri)
 
     def setTerm(self, term, iri):

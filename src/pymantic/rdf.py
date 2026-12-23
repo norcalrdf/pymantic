@@ -194,12 +194,12 @@ class Resource(metaclass=MetaResource):
         ]
 
     def objects_by_lang(self, predicate, lang=None, direction=None):
-        """Objects for a predicate that match a specified language or, if
-        language is None, have a language specified.
+        """Return objects matching the requested language and base direction.
 
-        If direction ("ltr" or "rtl") is given, only language-tagged literals
-        with that base direction are returned; None matches any direction.
-        Direction does not apply when lang is "" (bare literals)."""
+        With no language specified, match any language tag. An empty string
+        selects bare literals and ignores direction. Otherwise, direction
+        can restrict the results to ``ltr`` or ``rtl``.
+        """
         if lang == "":
             return self.bare_literals(predicate)
         if direction is not None:
@@ -221,10 +221,10 @@ class Resource(metaclass=MetaResource):
 
         With a datatype, the literals that have it. With ``""``, the simple
         literals, as :meth:`bare_literals` returns them. With None, the
-        literals whose datatype is neither xsd:string nor rdf:langString,
-        the two a literal has when it is written without a datatype. A
-        literal written ``"v"^^xsd:string`` is the same term as ``"v"``, so
-        it is left out too.
+        literals whose datatype is outside the three implied datatypes
+        ``xsd:string``, ``rdf:langString`` and ``rdf:dirLangString``.
+        This also excludes an explicit ``"v"^^xsd:string``, which denotes
+        the same term as ``"v"``.
         """
         if datatype:
             return [

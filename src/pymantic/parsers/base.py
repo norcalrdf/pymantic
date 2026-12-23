@@ -24,8 +24,7 @@ class BaseParser:
         return self.env.createLiteral(value=value, datatype=datatype)
 
     def make_language_literal(self, value, lang=None):
-        """A literal for ``value`` tagged ``lang``, which may end in an RDF
-        1.2 base direction (``en--ltr``)."""
+        """Create a literal from a tag with an optional direction such as en--ltr."""
         if lang:
             language, _, direction = lang.partition("--")
             # A tag without "--" has no direction; Literal rejects "".

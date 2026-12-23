@@ -219,7 +219,7 @@ class Triple(tuple):
     interfaceName = "Triple"
 
     def toNT(self):
-        """The N-Triples form of this triple as a triple term."""
+        """Return the N-Triples representation of this triple as a triple term."""
         return f"<<( {self.subject.toNT()} {self.predicate.toNT()} {self.object.toNT()} )>>"
 
     def __str__(self):
@@ -294,7 +294,7 @@ def t_as_q(graph_name, triple):
 
 
 class Literal(tuple):
-    """Literal(`value`, `language`, `datatype`, `direction`)
+    """An RDF literal with a value, language, datatype and base direction.
 
     Literals represent values such as numbers, dates and strings in RDF data. A
     Literal is comprised of four attributes:
@@ -320,13 +320,13 @@ class Literal(tuple):
     ``rdf:dirLangString``, and it is a different term from the same string
     without a direction. A direction needs a language.
 
-    Literals may not have both a datatype and a language.
-
     To build many literals in one language and direction, bind them with
     :func:`functools.partial`::
 
+        from functools import partial
         he_rtl = partial(Literal, language="he", direction="rtl")
-        he_rtl("שלום")"""
+        he_rtl("שלום")
+    """
 
     __slots__ = ()
 
@@ -338,6 +338,11 @@ class Literal(tuple):
     }
 
     def __new__(_cls, value, language=None, datatype=None, direction=None):
+        """Create a literal and infer any omitted datatype.
+
+        Convert a non-string value to its lexical form and use its XSD
+        datatype unless one was supplied. Treat an empty tag as no language.
+        """
         if not isinstance(value, str):
             value, auto_datatype = _cls.types[type(value)](value)
             if not datatype:
@@ -392,7 +397,7 @@ class Literal(tuple):
         return "Literal(value=%r, language=%r, datatype=%r, direction=%r)" % self
 
     def _asdict(t):
-        "Return a new dict which maps field names to their values"
+        """Return a dictionary mapping field names to values."""
         return {
             "value": t[0],
             "language": t[1],
@@ -401,7 +406,7 @@ class Literal(tuple):
         }
 
     def _replace(_self, **kwds):
-        "Return a new Literal object replacing specified fields with new value"
+        """Return a new Literal with the specified fields replaced."""
         implicit = (XSD_STRING, RDF_LANGSTRING, RDF_DIRLANGSTRING)
         if "language" in kwds and "datatype" not in kwds:
             # The datatypes of a simple literal and of a language-tagged
@@ -542,8 +547,7 @@ class _MappedTerms(dict):
 
 
 def _check_triple_term_bound(triple):
-    """A triple term can only be looked up whole, so None cannot stand for a
-    wildcard anywhere inside one. Only the object position can nest."""
+    """Reject wildcards inside a triple term, including nested objects."""
     for term in triple:
         if term is None:
             raise ValueError("a triple term in a pattern must be fully bound")
@@ -1587,9 +1591,7 @@ class RDFEnvironment(Profile):
         return NamedNode(value)
 
     def createLiteral(self, value, language=None, datatype=None, direction=None):
-        """Creates a :py:class:`Literal` given a value, an optional language
-        and/or an
-        optional datatype, and an optional base direction."""
+        """Create a literal with optional language, datatype and base direction."""
         return Literal(value, language, datatype, direction)
 
     def createTriple(self, subject, predicate, object):

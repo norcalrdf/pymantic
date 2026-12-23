@@ -133,8 +133,7 @@ def unpack_node(value):
 
 
 def verb_predicate(verb):
-    """The predicate a verb stands for: the keyword ``a`` arrives as a token
-    and means rdf:type."""
+    """Return the predicate for a verb, mapping the keyword ``a`` to rdf:type."""
     if isinstance(verb, Token):
         if verb.value != "a":
             raise ValueError(verb)

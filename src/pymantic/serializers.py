@@ -604,7 +604,7 @@ def object_list(object_names, indent, column):
 
 
 def _triple_term_blank_nodes(objects):
-    """The blank nodes at any depth inside the triple terms among objects."""
+    """Collect blank nodes nested at any depth in triple terms among the objects."""
     found = set()
     pending = [o for o in objects if o.interfaceName == "Triple"]
     while pending:

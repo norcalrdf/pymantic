@@ -144,16 +144,13 @@ def term_code(key):
 
 
 def term_key(term):
-    """A string that identifies an IRI, literal or ground triple term as an
-    RDF term: two terms get the same key exactly when RDF says they are the
-    same term. A :class:`~pymantic.primitives.Literal` is already canonical
-    -- it carries a datatype whether or not one was written -- so its value,
-    language, datatype and direction decide the key, written the way
-    N-Triples writes them. A literal without a direction has the key it had
-    before RDF 1.2: no language tag contains "--", so the direction suffix
-    cannot collide with one. A triple term with no blank node at any depth
-    is keyed by its parts' keys; one holding a blank node raises TypeError,
-    since :func:`statements` flattens those."""
+    """Return a key identifying an IRI, literal or ground triple term.
+
+    A literal key includes the value, language, datatype and direction.
+    Language tags cannot contain "--", so the direction suffix is unambiguous.
+    A ground triple term uses the keys of its parts. Raise TypeError for
+    triple terms containing blank nodes, which :func:`statements` flattens.
+    """
     if isinstance(term, NamedNode):
         return "<%s>" % term
     if isinstance(term, Literal):
@@ -171,13 +168,11 @@ def term_key(term):
 
 
 class _TripleTermNode(BlankNode):
-    """The helper blank node that stands for one triple term holding a
-    blank node, so the comparison sees only plain statements. It is a
-    BlankNode so every blank node test in this module covers it."""
+    """A helper blank node representing a triple term containing a blank node."""
 
 
 def _has_blank_node(triple_term):
-    """Whether a blank node occurs at any depth inside triple_term."""
+    """Check for blank nodes at any depth inside a triple term."""
     return any(
         isinstance(part, BlankNode)
         or (isinstance(part, Triple) and _has_blank_node(part))
@@ -206,7 +201,8 @@ def statements(graph_or_dataset):
     first, so its helper is a part of the outer term's records. A bijection
     between the blank nodes of two graphs induces one between their triple
     terms, so the flattened graphs are isomorphic exactly when the originals
-    are. A graph with no such term gets no helpers and no extra records."""
+    are. A graph with no such term gets no helpers and no extra records.
+    """
     keys = {}
     helper_items = []
 
@@ -650,7 +646,8 @@ def canonical_labels_and_order(graph_or_dataset, work_limit=None):
 
     The helper nodes that :func:`statements` makes for triple terms get
     neither a label nor a rank; their positions still count toward the
-    ``n<position>`` of the real nodes in their molecule."""
+    ``n<position>`` of the real nodes in their molecule.
+    """
     placed = [
         (molecule, *canonical_form(molecule, work_limit))
         for molecule in molecules(statements(graph_or_dataset))

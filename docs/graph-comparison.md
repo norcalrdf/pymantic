@@ -1,10 +1,20 @@
 # Graph comparison and stable output
 
-This note describes how pymantic decides whether two RDF graphs are the same
-and how it writes a graph so that the same graph always produces the same
-bytes. Both come from one piece of machinery, described here so the code in
-[`pymantic.compare`](modules/compare.md) can be read against the idea rather than the other
-way round.
+## API
+
+Use [`isomorphic`][pymantic.compare.isomorphic] to compare two graphs or
+two datasets. Blank node labels can differ. In a dataset, graph names and
+blank nodes shared across graphs count toward the comparison.
+
+For reproducible output, pass `stable=True` to
+[`serialize_turtle`][pymantic.serializers.serialize_turtle],
+[`serialize_ntriples`][pymantic.serializers.serialize_ntriples] or
+[`serialize_nquads`][pymantic.serializers.serialize_nquads].
+The default is `False`. If you need the labels themselves, use
+[`canonical_labels`][pymantic.compare.canonical_labels].
+
+See the [comparison API](modules/compare.md) for a worked example and
+how to handle [`Undecidable`][pymantic.compare.Undecidable].
 
 ## Why
 
@@ -200,25 +210,6 @@ settles them:
     as a record of its own carrying only the name; N-Quads has no syntax for
     such a graph, so `serialize_nquads(dataset, f, stable=True)` cannot
     write it.
-
-## API
-
-```python
-from pymantic.compare import isomorphic, canonical_labels, Undecidable
-
-isomorphic(graph_a, graph_b, work_limit=None)   # True/False; raises Undecidable
-canonical_labels(graph, work_limit=None)        # {BlankNode: "label"}
-
-serialize_turtle(graph, f, stable=True)
-serialize_ntriples(graph, f, stable=True)
-serialize_nquads(dataset, f, stable=True)
-```
-
-Both functions accept a [`Graph`][pymantic.primitives.Graph] or a
-[`Dataset`][pymantic.primitives.Dataset]; for a dataset, the graph name is
-part of every triple's signature, so blank nodes shared across graphs are
-handled by the same molecule logic. `stable` defaults to `False` so that
-existing output does not change until a caller asks for it.
 
 ## Measurements
 

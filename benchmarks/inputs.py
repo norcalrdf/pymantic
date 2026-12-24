@@ -91,8 +91,7 @@ def cycle(n):
 
 
 def ring_lattice(n):
-    """Each node linked to the next two around a ring: the slowest honest
-    shape the design note names."""
+    """Link each node to the next two around a directed ring."""
     nodes = [BlankNode() for _ in range(n)]
     return graph_of(
         Triple(nodes[i], P, nodes[(i + step) % n]) for i in range(n) for step in (1, 2)

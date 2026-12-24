@@ -71,17 +71,45 @@ Tools
 
 ``when_quiet.py``
     Waits until the load average is low and no other Python or Node process
-    is busy, then runs a command; use it in front of any measurement that
-    will be recorded::
+    is busy, then runs a command. Use it on a shared local machine::
 
         python benchmarks/when_quiet.py -- python benchmarks/compare_implementations.py
 
 Every tool has ``--help``.
 
+Reproducing the Onyx baseline
+------------------------------
+
+Onyx is a Bazzite Linux workstation with an AMD Ryzen 9 5950X (16 cores,
+32 threads) and 62 GiB of usable RAM. To match the AllMyRAM job, limit
+the Debian 13 (Trixie) container to two CPUs and 2 GiB of RAM.
+
+Use Python 3.15.3 with PyLD 3.3.0 and RDFLib 7.6.0, and Node 26.15.1
+with the locked rdf-canonize 5.0.0 dependency. Fetch the pinned shapes
+and run the comparison once to warm the caches before measuring.
+Run the comparison three times on the same idle runner and take the median
+for each cell. The five-second limit applies separately to each input and
+library. A timeout on one input does not stop the remaining measurements.
+
+.. code-block:: sh
+
+    python benchmarks/fetch_data.py schemaorg-shapes
+    for trial in 1 2 3; do
+        python benchmarks/compare_implementations.py --timeout 5 --work-factors 3
+    done
+
+For the separate pruning comparison, run the following with each source
+tree first on ``PYTHONPATH``, then repeat in reverse order. Compare the
+digests and take the median of all ten times per input and version.
+
+.. code-block:: sh
+
+    python benchmarks/timing.py cycle-80 ring-lattice-100 schemaorg-shapes --what labels --repeat 5
+
 Measuring well
 --------------
 
 Runs of a few seconds vary by 10% or more from one to the next on a busy
-machine, so compare best-of-N times, look at every run's time (the tools
-print them), and treat differences under about 5% as noise. Python versions
+machine. Compare medians, inspect the individual runs and treat differences
+under about 5% as noise. Python versions
 differ: check 3.12, 3.13 and 3.14 before concluding a change helps.

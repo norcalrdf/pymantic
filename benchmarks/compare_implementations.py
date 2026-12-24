@@ -5,7 +5,7 @@ pymantic.compare.canonical_labels; pyld's URDNA2015 (RDFC-1.0 in pure
 Python); rdf-canonize (the reference RDFC-1.0 implementation, in Node); and
 rdflib's canonicalizer (what rdflib.compare.isomorphic computes).
 
-    python benchmarks/compare_implementations.py            # the note's inputs
+    python benchmarks/compare_implementations.py --timeout 5 --work-factors 3
     python benchmarks/compare_implementations.py doid social-1000
 
 Needs pyld and rdflib installed in the same environment, and for
@@ -14,10 +14,10 @@ Node that column shows "no node". Parsing is excluded everywhere; Node
 parses the N-Quads itself and only its canonicalization is timed.
 rdf-canonize's default work factor aborts on some of the RDFC-1.0 suite's
 own inputs, so it runs at each of --work-factors and the fastest run that
-finishes is shown, with the setting in brackets. Caps: rdflib 60 s, pyld and
-rdf-canonize 120 s, pymantic 600 s; a capped run shows "timeout". The
-RDFC-1.0 suite inputs other than the clique (test074) are summed into one
-row. Prints a Markdown table.
+finishes is shown, with the setting in brackets. The default limits are
+60 s for rdflib, 120 s for pyld and rdf-canonize, and 600 s for pymantic.
+A capped run shows "timeout". The Markdown table sums the RDFC-1.0
+suite inputs other than the clique (test074) into one row.
 """
 
 import argparse
@@ -46,6 +46,7 @@ DEFAULT_INPUTS = [
     "social-1000",
     "social-5000",
     "cycle-80",
+    "ring-lattice-100",
     "random-3-regular-20",
     "random-3-regular-40",
     "grid-8x8",
@@ -232,7 +233,16 @@ def main():
         default="1,2,3",
         help="rdf-canonize maxWorkFactor settings to try, comma-separated (inf allowed)",
     )
+    ap.add_argument(
+        "--timeout",
+        type=int,
+        help="seconds per library per input (per work factor for Node)",
+    )
     args = ap.parse_args()
+    if args.timeout is not None:
+        if args.timeout <= 0:
+            ap.error("--timeout must be positive")
+        CAPS.update(dict.fromkeys(CAPS, args.timeout))
     work_factors = args.work_factors.split(",")
     names = inputs.select(args.inputs or DEFAULT_INPUTS)
     header = [

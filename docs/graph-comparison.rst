@@ -41,10 +41,8 @@ specification (RDFC-1.0), and pymantic does not run its test suite. RDFC-1.0
 exists to sign datasets, so it mandates SHA-256 hashing and a canonical
 N-Quads form whose exact labels other implementations must reproduce. None
 of that is needed to compare two graphs in memory or to write a stable file.
-Speed is not the reason: on the schema.org SHACL shapes (24k triples, 11.6k
-blank nodes) the RDFC-1.0 implementations in pyld and rdf-canonize finish
-in 0.2 s and 1.1 s, within a small factor of this module, because their
-first-degree hash already tells nearly every blank node apart. What is
+On the schema.org SHACL shapes, first-degree hashes already distinguish
+nearly every blank node. See the Measurements section for timings. What is
 avoided here is the fixed label format and the search that RDFC-1.0
 prescribes, so that labels can be chosen for diff locality and the work
 budget can be set by molecule. Carroll's 2001 observation still applies to
@@ -191,14 +189,9 @@ settles them:
   need about n³/2 visits and fit at any size. Skipped choices cost no
   visits. Random regular graphs and grids need a few
   n²; a list of a thousand identical anonymous members needs n²/3. A clique
-  needs factorial work and trips at once. Measured worst case for a poison
-  molecule, which always exhausts the budget: 0.04 s at 10 nodes, 0.4 s at
-  20, 3 s at 40, 34 s at 80, with one statement between each pair of nodes.
-  A visit costs time in proportion to the node's statements, so more
-  statements per pair cost proportionally more: a 20-node clique with ten
-  predicates between each pair (3,800 triples) takes about 2 s to refuse,
-  and with forty (15,200 triples) about 10 s. The slowest honest case
-  measured before pruning was a regular 200-node ring lattice at 16 s.
+  needs factorial work and trips the limit. Each visit processes the
+  node's incident statements, so adding predicates between the same nodes
+  increases the cost per visit. See Measurements for the 10-node clique.
   A caller can lower the allowance with ``work_limit`` (node visits per
   molecule) but never raise it.
 * **Labels.** ``b`` followed by twelve hex digits of a digest of the
@@ -237,19 +230,23 @@ existing output does not change until a caller asks for it.
 Measurements
 ============
 
-Canonical blank node labels for one graph already in memory, parsing
-excluded, measured on 2026-10-02 with Python 3.14.7 and Node 26.8.2 on the
-same inputs for four implementations: this module; pyld 3.3.0's
-``URDNA2015``, which is RDFC-1.0's algorithm in pure Python; rdf-canonize
-5.0.0, the reference RDFC-1.0 implementation in Node, shown at the fastest
-of its work factor settings 1, 2 and 3 that finishes, because its default
-aborts on 18 of the RDFC-1.0 suite's own inputs; and rdflib 7.6.0's
-canonicalizer, which is what its ``isomorphic`` computes. rdflib was capped
-at 60 seconds per input, the others at 120. Each figure is one run, started
-once the 1-minute load average had stayed under 2 for three minutes; it
-stayed under 2 for the whole run. ``benchmarks/compare_implementations.py``
-produces this table, under ``benchmarks/when_quiet.py``; see
-``benchmarks/README.rst`` for fetching the schema.org data.
+We ran the benchmarks on 2026-12-24 on Onyx, a Bazzite Linux workstation
+with an AMD Ryzen 9 5950X (16 cores, 32 threads) and 62 GiB of usable RAM.
+AllMyRAM limited the Debian 13 (Trixie) container to two CPUs and 2 GiB
+of RAM.
+
+Timings are medians of three warm-cache trials on an in-memory graph.
+Parsing and conversion are excluded. The runs used
+Python 3.15.3, PyLD 3.3.0 (URDNA2015), Node 26.15.1,
+rdf-canonize 5.0.0 (RDFC-1.0, work factor 3) and RDFLib 7.6.0.
+
+Each implementation had five seconds per input. For Node the limit covers
+the whole subprocess, including startup and parsing. A timeout means the
+run exceeded that limit. An aborted run hit rdf-canonize's work limit.
+For the clique, pymantic reports the time to raise
+Undecidable and RDFLib reports the time to compute a hash.
+
+See ``benchmarks/README.rst`` for the inputs and commands.
 
 .. list-table::
    :header-rows: 1
@@ -258,135 +255,121 @@ produces this table, under ``benchmarks/when_quiet.py``; see
      - Triples
      - Blank nodes
      - pymantic
-     - pyld
+     - PyLD
      - rdf-canonize
-     - rdflib
-   * - schema.org SHACL shapes, 100 of 1017
+     - RDFLib
+   * - schema.org shapes, first 100
      - 777
      - 258
-     - 0.002 s
      - 0.003 s
-     - 0.003 s
-     - 0.23 s
-   * - schema.org SHACL shapes, 400 of 1017
+     - 0.007 s
+     - 0.010 s
+     - 0.460 s
+   * - schema.org shapes, first 400
      - 5025
      - 2119
-     - 0.025 s [1]
-     - 0.029 s
-     - 0.015 s
-     - 39.5 s
-   * - schema.org SHACL shapes, whole file
+     - 0.024 s
+     - 0.053 s
+     - 0.041 s
+     - timeout
+   * - schema.org shapes, whole file
      - 24039
      - 11658
-     - 0.083 s
-     - 0.164 s
-     - 0.074 s
+     - 0.151 s
+     - 0.307 s
+     - 0.177 s
      - timeout
-   * - preferential attachment graph, 1000 blank people, no attributes
+   * - Preferential attachment, 1000 people
      - 3984
      - 1000
-     - 0.029 s
+     - 0.051 s
      - timeout
      - timeout
-     - 6.3 s
-   * - preferential attachment graph, 5000 blank people
+     - timeout
+   * - Preferential attachment, 5000 people
      - 19978
      - 5000
-     - 0.145 s
+     - 0.262 s
      - recursion error
      - timeout
      - timeout
-   * - cycle, 80 nodes
+   * - Directed cycle, 80 nodes
      - 80
      - 80
-     - 0.149 s
-     - 0.128 s
-     - 0.038 s
-     - 1.0 s
-   * - random 3-regular, 20 nodes
+     - 0.008 s
+     - 0.212 s
+     - 0.102 s
+     - 2.4 s
+   * - Directed ring lattice, 100 nodes
+     - 200
+     - 100
+     - 0.011 s
+     - timeout
+     - timeout
+     - timeout
+   * - Random 3-regular, 20 nodes
      - 60
      - 20
-     - 0.005 s
-     - 1.0 s
-     - aborted [2]
-     - 0.046 s
-   * - random 3-regular, 40 nodes
+     - 0.009 s
+     - 1.8 s
+     - aborted
+     - 0.082 s
+   * - Random 3-regular, 40 nodes
      - 120
      - 40
-     - 0.020 s
+     - 0.039 s
      - timeout
-     - aborted [2]
-     - 0.24 s
-   * - 8x8 grid
+     - aborted
+     - 0.654 s
+   * - 8×8 grid
      - 112
      - 64
-     - 0.002 s
-     - 0.59 s
-     - 0.114 s
-     - 0.34 s
-   * - 12x12 grid
+     - 0.003 s
+     - 0.977 s
+     - 0.261 s
+     - 0.664 s
+   * - 12×12 grid
      - 264
      - 144
-     - 0.006 s
+     - 0.009 s
      - timeout
-     - aborted [2]
-     - 4.2 s
-   * - hub with 40 identical children
+     - timeout
+     - timeout
+   * - Hub with 40 identical children
      - 80
      - 41
-     - 0.002 s
+     - 0.004 s
      - 0.001 s
-     - 0.001 s
-     - 1.9 s
-   * - 10-node clique (RDFC-1.0 poison test)
+     - 0.008 s
+     - 3.7 s
+   * - 10-node clique (RDFC-1.0 test074)
      - 100
      - 10
-     - Undecidable [3]
+     - Undecidable in 0.053 s
      - timeout
-     - aborted [2]
-     - 0.027 s [4]
-   * - the other 64 RDFC-1.0 suite inputs, summed
-     -
-     -
-     - 0.006 s
-     - 0.043 s
+     - aborted
      - 0.057 s
+   * - Other 64 RDFC-1.0 inputs, summed
+     - –
+     - –
+     - 0.011 s
+     - 0.083 s
+     - 0.171 s
      - n/a
 
-[1] The one figure slower than the 2026-09-20 measurement (0.016 s); a
-single 16 ms run, not yet confirmed by repeated runs.
+On the full schema.org shapes, pymantic and rdf-canonize took
+151 ms and 177 ms respectively. Pruning helped most on symmetric graphs.
+On a directed cycle, two adjacent starting nodes give a rotation by one
+step. That proves every starting node equivalent. Other input orders can
+require more searches.
 
-[2] Aborted by rdf-canonize's own work limit at work factors 1, 2 and 3. A
-higher setting finished the 20-node random regular graph in 0.25 s in the
-earlier measurement; the four rows are being remeasured with work factors
-up to unlimited.
-
-[3] Raised in about 30 ms in a separate run on a busier machine; this run
-recorded the outcome without its time.
-
-[4] rdflib returns a hash for the clique; it has no work limit to report
-that the input is beyond it.
-
-Against the 2026-09-20 measurement of this module, before the refinement
-and serializer work later in this branch: symmetric and relationship
-graphs are two to four times faster (the 80-node cycle 0.64 s to 0.149 s,
-the 5000-person graph 0.65 s to 0.145 s), and real SHACL data is about the
-same.
-
-On real SHACL data the three fast implementations are within a factor of two
-of each other and rdflib cannot finish the file. On relationship graphs,
-every node blank and every edge symmetric, both RDFC-1.0 implementations
-fail, one by timeout and recursion limit and the other by its own
-denial-of-service guard, because their n-degree hashing follows blank-to-blank
-chains; refinement here resolves such graphs on degree structure with a
-handful of guesses. On locally symmetric graphs (regular graphs, grids)
-RDFC-1.0's per-node permutation step blows up while one individualization
-here resolves them. The ring timings above predate pruning equivalent initial
-choices. On a directed ring, two adjacent starting nodes give a rotation
-by one step, so two searches of about n/2 rounds each suffice. Other input
-orders can require more searches. The clique is the only
-input that is genuinely hard; this module refuses it in milliseconds, while
-pyld runs until stopped and rdf-canonize stops at its own work limit.
+We also compared pymantic with and without pruning in the same container using
+``benchmarks/timing.py``, which collects garbage before each measurement.
+We ran both orders with five repetitions per version in each order.
+Across ten timings per version, median time fell from 281 ms to 8 ms on
+the cycle and from 488.5 ms to 11 ms on the lattice. The full schema.org
+shapes took 125 ms and 124.5 ms respectively. Label digests matched on all
+three inputs.
 
 Tests
 =====

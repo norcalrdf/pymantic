@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """Time canonical blank node labels for one in-memory graph in four
-implementations, as in the Measurements table of docs/graph-comparison.rst:
+implementations, as in the Measurements table of docs/graph-comparison.md:
 pymantic.compare.canonical_labels; pyld's URDNA2015 (RDFC-1.0 in pure
 Python); rdf-canonize (the reference RDFC-1.0 implementation, in Node); and
 rdflib's canonicalizer (what rdflib.compare.isomorphic computes).

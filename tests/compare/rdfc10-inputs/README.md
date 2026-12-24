@@ -9,5 +9,5 @@ checkout, copied unchanged. `LICENCE.md` is the upstream licence file.
 The expected outputs (`*-rdfc10.nq`) and the manifest are deliberately not
 vendored: pymantic does not implement RDFC-1.0 and does not run its test
 suite. The inputs are used only as adversarial fixtures for
-`pymantic.compare` (see docs/graph-comparison.rst), driven by
+`pymantic.compare` (see docs/graph-comparison.md), driven by
 tests/test_compare_rdfc10.py.

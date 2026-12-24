@@ -16,7 +16,7 @@ All notable changes to pymantic are recorded here. The format follows
   nodes, for instance) rather than search for an exponential time; the work
   allowed is polynomial in each group of connected blank nodes, and
   `work_limit=` lowers it. The approach is described in
-  `docs/graph-comparison.rst`.
+  `docs/graph-comparison.md`.
 - `stable=True` on `serialize_turtle`, `serialize_ntriples` and
   `serialize_nquads`. Blank nodes are then named by `canonical_labels` and
   statements are written in an order derived from content, so the same graph

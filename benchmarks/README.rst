@@ -64,7 +64,7 @@ Tools
     What Python's garbage collector tracks for a loaded graph, how long a
     full collection takes, and the collections during ``canonical_labels``.
 ``compare_implementations.py``
-    The Measurements table of ``docs/graph-comparison.rst``: pymantic against
+    The Measurements table of ``docs/graph-comparison.md``: pymantic against
     pyld's URDNA2015, rdf-canonize and rdflib. Needs ``pip install pyld
     rdflib``, and for rdf-canonize, Node with ``npm ci`` run in
     ``benchmarks/rdf-canonize``.

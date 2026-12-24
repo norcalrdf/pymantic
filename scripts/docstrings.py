@@ -17,6 +17,10 @@ Run from the repository root with `python -m doctest scripts/docstrings.py`.
 '[`parse_curie`][pymantic.primitives.parse_curie]'
 >>> render("``:class:`Graph```", graph)
 '``:class:`Graph```'
+>>> render(":doc:`/graph-comparison` and :data:`EMPTY_GRAPH`", graph)
+'[Graph comparison](../graph-comparison.md) and `EMPTY_GRAPH`'
+>>> render(":meth:`str.translate`", graph)
+'[`str.translate`](https://docs.python.org/3/library/stdtypes.html#str.translate)'
 >>> print(render("Usage::\n\n  x = 1\n\n  print(':class:`Graph`')", graph))
 Usage:
 <BLANKLINE>
@@ -33,15 +37,22 @@ import griffe
 import re
 from textwrap import dedent
 
-ROLE = re.compile(r"(?<!`):(?:py:)?(?:class|meth|func|mod|attr):`(~?)([\w.]+)`")
+ROLE = re.compile(r"(?<!`):(?:py:)?(class|meth|func|mod|attr|data|doc):`(~?)([\w./-]+)`")
 
 
 def render(text, obj):
     """Resolve Python roles in prose and fence literal blocks and examples."""
 
     def link(match):
-        short, name = match.groups()
+        role, short, name = match.groups()
+        if role == "doc":
+            page = name.lstrip("/")
+            return f"[{page.replace('-', ' ').capitalize()}](../{page}.md)"
+        if role == "data":
+            return f"`{name}`"
         first, dot, rest = name.partition(".")
+        if first == "str":
+            return f"[`{name}`](https://docs.python.org/3/library/stdtypes.html#{name})"
         target = name if first == obj.package.name else obj.resolve(first) + dot + rest
         label = name.split(".")[-1] if short else name
         return f"[`{label}`][{target}]"

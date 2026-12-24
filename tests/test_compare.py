@@ -1,5 +1,5 @@
 """Unit tests for pymantic.compare, following the stages of
-docs/graph-comparison.rst. Each bail-out stage has a minimal pair, the
+docs/graph-comparison.md. Each bail-out stage has a minimal pair, the
 molecule split and Carroll refinement are tested directly, and the work
 budget is tested with a blank clique."""
 

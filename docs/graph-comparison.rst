@@ -180,11 +180,16 @@ settles them:
   an automorphism, so only one is tried. Twenty identical anonymous
   siblings under one blank node would otherwise cost twenty factorial
   branches. Nodes joined to each other by a statement are never twins.
+* **Equivalent initial choices.** When two initial choices yield the same
+  least form, matching nodes by position preserves every statement. Applying
+  that permutation repeatedly to the choice just explored gives other
+  choices with the same result. We skip those choices at the first split
+  only. Deeper splits would also have to respect earlier choices.
 * **Budget.** Work is counted in node visits: a refinement round over a
   molecule of n nodes costs n, and so does opening a branch. The allowance
-  is n² × (64 + n). Honest but symmetric shapes, rings and ring lattices,
-  need about n³/2 (n choices at the top, n/2 rounds each, one reflection to
-  break) and fit at any size; random regular graphs and grids need a few
+  is n² × (64 + n). Without pruning, rings and ring lattices
+  need about n³/2 visits and fit at any size. Skipped choices cost no
+  visits. Random regular graphs and grids need a few
   n²; a list of a thousand identical anonymous members needs n²/3. A clique
   needs factorial work and trips at once. Measured worst case for a poison
   molecule, which always exhausts the budget: 0.04 s at 10 nodes, 0.4 s at
@@ -193,7 +198,7 @@ settles them:
   statements per pair cost proportionally more: a 20-node clique with ten
   predicates between each pair (3,800 triples) takes about 2 s to refuse,
   and with forty (15,200 triples) about 10 s. The slowest honest case
-  measured is a regular 200-node ring lattice at 16 s.
+  measured before pruning was a regular 200-node ring lattice at 16 s.
   A caller can lower the allowance with ``work_limit`` (node visits per
   molecule) but never raise it.
 * **Labels.** ``b`` followed by twelve hex digits of a digest of the
@@ -376,10 +381,10 @@ denial-of-service guard, because their n-degree hashing follows blank-to-blank
 chains; refinement here resolves such graphs on degree structure with a
 handful of guesses. On locally symmetric graphs (regular graphs, grids)
 RDFC-1.0's per-node permutation step blows up while one individualization
-here resolves them. On globally symmetric rings this module is the slowest
-of the three fast ones, n top-level choices each followed by n/2 refinement
-rounds, bounded by the cubic budget; automorphism pruning would bring that
-family from n³ to n² without changing any output. The clique is the only
+here resolves them. The ring timings above predate pruning equivalent initial
+choices. On a directed ring, two adjacent starting nodes give a rotation
+by one step, so two searches of about n/2 rounds each suffice. Other input
+orders can require more searches. The clique is the only
 input that is genuinely hard; this module refuses it in milliseconds, while
 pyld runs until stopped and rdf-canonize stops at its own work limit.
 

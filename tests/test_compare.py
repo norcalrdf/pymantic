@@ -395,10 +395,37 @@ def blank_ring_lattice(size, degree=4):
     return g
 
 
+def test_regular_tournament_fits_a_reduced_budget():
+    # Each player beats the next five. Any two starting players generate
+    # all rotations because eleven is prime. The budget rules out trying all eleven.
+    players = [BlankNode() for _ in range(11)]
+    beats = NamedNode(EX + "beats")
+    graph = Graph()
+    for i, player in enumerate(players):
+        for offset in range(1, 6):
+            graph.add(Triple(player, beats, players[(i + offset) % 11]))
+    expected = canonical_labels(graph)
+    assert canonical_labels(graph, work_limit=110) == expected
+    assert isomorphic(graph, relabelled_and_shuffled(graph), work_limit=110)
+
+
+def test_equal_branches_do_not_eliminate_other_orbits():
+    # The hub keeps both cycles in one molecule. Refinement groups all
+    # seven vertices together, but no symmetry exchanges the two cycles.
+    hub = BlankNode()
+    edge = NamedNode(EX + "edge")
+    graph = Graph()
+    for size in (3, 4):
+        cycle = [BlankNode() for _ in range(size)]
+        for i, node in enumerate(cycle):
+            graph.add(Triple(hub, edge, node))
+            graph.add(Triple(node, edge, cycle[(i + 1) % size]))
+    for seed in range(10):
+        assert isomorphic(graph, relabelled_and_shuffled(graph, seed))
+
+
 def test_symmetric_but_polynomial_molecules_are_within_budget():
-    # A ring of blank nodes needs about n cubed over two node visits (n
-    # choices at the top, n/2 rounds each) and must succeed: it is slow, not
-    # poison.
+    # The search must also handle the reflection symmetry of undirected rings.
     for size in (20, 60):
         g = blank_ring_lattice(size)
         assert len(set(canonical_labels(g).values())) == size
@@ -444,8 +471,7 @@ def test_long_chain_of_identical_blank_members_is_within_budget():
 
 
 def test_work_limit_can_only_lower_the_budget():
-    # A 40-node ring needs tens of thousands of node visits; a caller can
-    # refuse to spend them.
+    # Even after pruning, breaking rotation and reflection exceeds 1000 visits.
     g = blank_ring_lattice(40, degree=2)
     assert len(set(canonical_labels(g).values())) == 40
     with pytest.raises(Undecidable):

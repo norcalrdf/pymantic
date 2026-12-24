@@ -43,10 +43,9 @@ EMPTY_GRAPH = "(empty graph)"
 # The allowance is n * n * (WORK_PER_NODE + n), a polynomial in the number of
 # nodes. A visit costs time in proportion to the node's statements, so the
 # time a molecule can consume is bounded by a polynomial in its nodes times
-# its statements, whatever its shape. Symmetric shapes that
-# are honest but slow, cycles and ring lattices, need about n cubed over two
-# and fit; a clique needs factorial work and trips at once (see "Work
-# budget" in the design note).
+# its statements, whatever its shape. The allowance covers cycles
+# and ring lattices even without pruning equivalent initial choices. A
+# clique needs factorial work and trips the limit.
 WORK_PER_NODE = 64
 
 # Every hash in this module is a 64-bit integer built with a fixed mixing
@@ -437,35 +436,68 @@ def twins(molecule, nodes):
     return list(representatives.values())
 
 
-def individualize(molecule, codes, budget):
-    """Search individualization choices depth first for the canonical form.
+def _choices(molecule, codes):
+    """Return representatives of the smallest unresolved class."""
+    classes = {}
+    for node in molecule.nodes:
+        classes.setdefault(codes[node], []).append(node)
+    if len(classes) == len(molecule.nodes):
+        return []
+    target = min(
+        (nodes for nodes in classes.values() if len(nodes) > 1),
+        key=lambda nodes: (len(nodes), codes[nodes[0]]),
+    )
+    return twins(molecule, target)
 
-    Whenever a refined partition still has a class of several nodes, the
-    smallest such class is picked and each of its nodes is tried as the one
-    to individualize. The lexicographically smallest canonical form over all
-    leaves wins. Returns (form, positions).
-    """
+
+def _branch(molecule, codes, node, budget):
+    """Find the least labelled form below one initial choice, depth first."""
     best = None
-    pending = [codes]
+    pending = [(codes, node)]
     while pending:
-        codes = refine(molecule, pending.pop(), budget)
-        classes = {}
-        for node in molecule.nodes:
-            classes.setdefault(codes[node], []).append(node)
-        if len(classes) == len(molecule.nodes):
+        parent, node = pending.pop()
+        budget.spend(len(molecule.nodes))
+        split = dict(parent)
+        split[node] = mix(parent[node], INDIVIDUAL)
+        codes = refine(molecule, split, budget)
+        choices = _choices(molecule, codes)
+        if choices:
+            pending.extend((codes, choice) for choice in choices)
+        else:
             leaf = labelled_form(molecule, codes)
             if best is None or leaf[0] < best[0]:
                 best = leaf
+    return best
+
+
+def individualize(molecule, codes, budget):
+    """Find the least labelled form, skipping equivalent initial choices."""
+    codes = refine(molecule, codes, budget)
+    choices = _choices(molecule, codes)
+    if not choices:
+        return labelled_form(molecule, codes)
+
+    best = None
+    skipped = set()
+    # Match the stack order in _branch so ties keep the same positions.
+    for node in reversed(choices):
+        if node in skipped:
             continue
-        target = min(
-            (nodes for nodes in classes.values() if len(nodes) > 1),
-            key=lambda nodes: (len(nodes), codes[nodes[0]]),
-        )
-        for node in twins(molecule, target):
-            budget.spend(len(molecule.nodes))
-            split = dict(codes)
-            split[node] = mix(codes[node], INDIVIDUAL)
-            pending.append(split)
+        leaf = _branch(molecule, codes, node, budget)
+        if best is None or leaf[0] < best[0]:
+            best = leaf
+        elif leaf[0] == best[0]:
+            # Equal statements at equal positions prove an automorphism.
+            # Follow just the cycle containing this explored choice. Other
+            # cycles of the permutation may have different minima.
+            by_position = {pos: n for n, pos in leaf[1].items()}
+            # A caller may have supplied distinct initial class codes.
+            if any(codes[n] != codes[by_position[pos]] for n, pos in best[1].items()):
+                continue
+            other = by_position[best[1][node]]
+            while other is not node:
+                skipped.add(other)
+                other = by_position[best[1][other]]
     return best
 
 

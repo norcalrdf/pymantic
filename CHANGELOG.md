@@ -32,7 +32,7 @@ All notable changes to pymantic are recorded here. The format follows
   `serialize_turtle(graph, f, profile=profile, stable=True)` writes the
   document back with its own prefixes. Prefixes already in the profile are
   not used to read the document.
-- Line-TriG, a line-oriented profile of TriG defined in `docs/line-trig.rst`:
+- Line-TriG, a line-oriented profile of TriG defined in `docs/line-trig.md`:
   one statement per line in N-Triples term syntax, `G { S P O . }` for a
   triple in a named graph and `G { }` for an empty named graph, which
   N-Quads cannot express. `pymantic.parsers.linetrig_parser` reads it into a

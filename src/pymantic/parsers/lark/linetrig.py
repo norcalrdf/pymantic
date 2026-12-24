@@ -1,7 +1,7 @@
 """Parse Line-TriG into a :py:class:`~pymantic.primitives.Dataset`.
 
 Line-TriG is the line-oriented TriG profile described in
-``docs/line-trig.rst``.
+:doc:`/line-trig`.
 
 Usage::
 

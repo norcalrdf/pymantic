@@ -5,8 +5,8 @@ Run from the repository root with `python -m doctest scripts/docstrings.py`.
 >>> from griffe import load, load_extensions
 >>> package = load("pymantic", search_paths=["src"], extensions=load_extensions(Docstrings()))
 >>> graph = package["primitives.Graph"]
->>> graph["toArray"].docstring.value
-'Return the set of [`Triple`][pymantic.primitives.Triple] within the [`Graph`][pymantic.primitives.Graph].'
+>>> package["primitives.RDFEnvironment.createBlankNode"].docstring.value
+'Create a new [`BlankNode`][pymantic.primitives.BlankNode].'
 >>> render(":py:meth:`Graph.toArray`", graph)
 '[`Graph.toArray`][pymantic.primitives.Graph.toArray]'
 >>> render(":meth:`bare_literals`", package["rdf.Resource.objects_by_lang"])
@@ -17,6 +17,8 @@ Run from the repository root with `python -m doctest scripts/docstrings.py`.
 '[`parse_curie`][pymantic.primitives.parse_curie]'
 >>> render("``:class:`Graph```", graph)
 '``:class:`Graph```'
+>>> render(":doc:`/line-trig`", graph)
+'[Line-TriG](../line-trig.md)'
 >>> render(":doc:`/graph-comparison` and :data:`EMPTY_GRAPH`", graph)
 '[Graph comparison](../graph-comparison.md) and `EMPTY_GRAPH`'
 >>> render(":meth:`str.translate`", graph)
@@ -37,7 +39,9 @@ import griffe
 import re
 from textwrap import dedent
 
-ROLE = re.compile(r"(?<!`):(?:py:)?(class|meth|func|mod|attr|data|doc):`(~?)([\w./-]+)`")
+ROLE = re.compile(
+    r"(?<!`):(?:py:)?(class|meth|func|mod|attr|data|doc):`(~?)([\w./-]+)`"
+)
 
 
 def render(text, obj):
@@ -47,7 +51,12 @@ def render(text, obj):
         role, short, name = match.groups()
         if role == "doc":
             page = name.lstrip("/")
-            return f"[{page.replace('-', ' ').capitalize()}](../{page}.md)"
+            title = (
+                "Line-TriG"
+                if page == "line-trig"
+                else page.replace("-", " ").capitalize()
+            )
+            return f"[{title}](../{page}.md)"
         if role == "data":
             return f"`{name}`"
         first, dot, rest = name.partition(".")

@@ -113,7 +113,7 @@ def serialize_linetrig(dataset, f):
     """Serialize some dataset to f as Line-TriG.
 
     Line-TriG is the line-oriented TriG profile defined in
-    docs/line-trig.rst. The output has default graph triples first, then each
+    :doc:`/line-trig`. The output has default graph triples first, then each
     named graph's triples, then ``G { }`` for each empty named graph.
     """
     empty = []

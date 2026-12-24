@@ -4,7 +4,8 @@ Pass a graph and a writable text stream to
 [`serialize_turtle`][pymantic.serializers.serialize_turtle] or
 [`serialize_ntriples`][pymantic.serializers.serialize_ntriples].
 For a dataset, use [`serialize_nquads`][pymantic.serializers.serialize_nquads]
-to include graph names.
+to include graph names. Use [`serialize_linetrig`][pymantic.serializers.serialize_linetrig]
+to preserve empty named graphs as well.
 
 ```pycon
 >>> from io import StringIO
@@ -28,6 +29,10 @@ to include graph names.
       show_root_heading: true
 
 ::: pymantic.serializers.serialize_nquads
+    options:
+      show_root_heading: true
+
+::: pymantic.serializers.serialize_linetrig
     options:
       show_root_heading: true
 

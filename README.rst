@@ -56,7 +56,7 @@ or build it from a checkout using Python 3.14 in a virtual environment.
 From the repository root, run::
 
     $ python -m pip install -r docs/requirements.txt '.[jsonld]'
-    $ python -m doctest docs/index.md src/pymantic/primitives.py scripts/docstrings.py
+    $ python -m doctest docs/index.md docs/modules/*.md src/pymantic/primitives.py scripts/docstrings.py
     $ python -m zensical build --clean --strict
 
 Run ``python -m zensical serve`` to preview the documentation locally. Read the Docs

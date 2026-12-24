@@ -68,5 +68,5 @@ jobs:
           python-version: '3.14'
           cache: pip
       - run: python -m pip install -r docs/requirements.txt '.[jsonld]'
-      - run: python -m doctest docs/index.md src/pymantic/primitives.py scripts/docstrings.py
+      - run: python -m doctest docs/index.md docs/modules/*.md src/pymantic/primitives.py scripts/docstrings.py
       - run: python -m zensical build --clean --strict

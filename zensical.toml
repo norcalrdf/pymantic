@@ -1,0 +1,45 @@
+[project]
+site_name = "Pymantic"
+site_description = "Read, query and write RDF graphs in Python."
+site_url = "https://pymantic.readthedocs.io/en/latest/"
+repo_url = "https://github.com/norcalrdf/pymantic"
+use_directory_urls = false
+exclude_docs = """
+_build/
+requirements.txt
+"""
+nav = [
+  {"Getting started" = "index.md"},
+  {"API reference" = [
+    {"Overview" = "contents.md"},
+    "modules/primitives.md",
+    "modules/parsers.md",
+    "modules/serializers.md",
+    "modules/rdf.md",
+  ]},
+]
+
+[project.theme]
+features = ["navigation.sections", "navigation.top", "navigation.footer", "toc.follow"]
+
+[project.markdown_extensions.toc]
+toc_depth = 2
+permalink = true
+
+[project.markdown_extensions.admonition]
+[project.markdown_extensions.pymdownx.highlight]
+[project.markdown_extensions.pymdownx.superfences]
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+extensions = ["scripts/docstrings.py"]
+docstring_style = "sphinx"
+show_source = false
+show_root_heading = false
+show_root_toc_entry = false
+filters = ["!^_", "!^[A-Z][A-Z_0-9]+$", "!^(grammar|.*_lark|log)$"]
+group_by_category = false
+show_root_full_path = false
+show_if_no_docstring = true

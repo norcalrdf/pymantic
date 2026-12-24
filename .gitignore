@@ -4,6 +4,8 @@ pymantic.egg-info
 include
 lib
 share
+/site/
+/.cache/
 docs/_build
 build
 .tox

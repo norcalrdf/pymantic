@@ -51,12 +51,20 @@ install the ``jsonld`` extra:
 Documentation
 =============
 
-Generating a local copy of the documentation requires Sphinx, and pymantic
-installed from the checkout with the ``jsonld`` extra so the JSON-LD parser's
-API can be documented:
+Read the `Pymantic documentation <https://pymantic.readthedocs.io/en/latest/>`_
+or build it from a checkout using Python 3.14 in a virtual environment.
+From the repository root, run::
 
-::
+    $ python -m pip install -r docs/requirements.txt '.[jsonld]'
+    $ python -m doctest docs/index.md src/pymantic/primitives.py scripts/docstrings.py
+    $ python -m zensical build --clean --strict
 
-    $ pip install Sphinx -e '.[jsonld]'
+Run ``python -m zensical serve`` to preview the documentation locally. Read the Docs
+publishes the HTML from ``site/`` on builds of ``main``.
 
-
+Write guides in Markdown. In Python docstrings, use Sphinx roles such as
+:literal:`:py:class:\`Graph\`` and :literal:`:meth:\`Graph.match\``.
+The documentation build resolves short names in Python scope. Use a fully
+qualified name for objects in other modules and prefix it with a tilde to
+display only the final name. The build also formats indented literal blocks
+after ``::`` and interactive examples starting with ``>>>``.

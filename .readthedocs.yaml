@@ -9,7 +9,7 @@ build:
       - python -m pip install -r docs/requirements.txt '.[jsonld]'
     build:
       html:
-        - python -m doctest docs/index.md src/pymantic/primitives.py scripts/docstrings.py
+        - python -m doctest docs/index.md docs/modules/*.md src/pymantic/primitives.py scripts/docstrings.py
         - python -m zensical build --clean --strict
     post_build:
       - mkdir -p "$READTHEDOCS_OUTPUT/html"

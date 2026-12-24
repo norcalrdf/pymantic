@@ -12,7 +12,6 @@ from pymantic.primitives import (
     Triple,
     is_language,
     lang_match,
-    parse_curie,
 )
 import pymantic.util as util
 
@@ -36,13 +35,17 @@ class MetaResource(type):
             for prefix in dct["prefixes"]:
                 prefixes[prefix] = Prefix(dct["prefixes"][prefix])
         dct["prefixes"] = prefixes
-        if "scalars" in dct:
-            for scalar in dct["scalars"]:
-                scalars.add(parse_curie(scalar, prefixes))
-        dct["scalars"] = frozenset(scalars)
+        own_scalars = dct.pop("scalars", ())
         dct["_meta_resource"] = cls
 
-        return type.__new__(cls, name, bases, dct)
+        new_class = type.__new__(cls, name, bases, dct)
+        # Resolve scalars the way predicates are resolved, which needs the
+        # finished class so prefixes it doesn't declare reach the global
+        # profile. Classes that aren't Resources only have their prefixes.
+        resolve = getattr(new_class, "resolve", prefixes.resolve)
+        scalars.update(resolve(scalar) for scalar in own_scalars)
+        new_class.scalars = frozenset(scalars)
+        return new_class
 
 
 def register_class(rdf_type):
@@ -65,12 +68,8 @@ class URLRetrievalError(Exception):
 class Resource(metaclass=MetaResource):
     """Context and utility methods for accessing a resource in an RDF graph.
 
-    Resources can be used as-is, but are likely somewhat unwieldy, since all
-    predicate access must be by complete URL and produces sets. By subclassing
-    Resource, you can take advantage of a number of quality-of-life features:
-
-    1) Bind prefixes to namespace URLs, and refer to them using CURIEs when
-       accessing predicates or explicitly resolving CURIEs. Store a dictionary
+    1) Bind prefixes to namespaces, and refer to them using prefixed names
+       when accessing predicates or explicitly resolving names. Store a dictionary
        mapping prefixes to URLs in the 'prefixes' attribute of your subclass.
        The prefixes dictionaries on all parents are merged with this
        dictionary, and those at the bottom are prioritized. The values in the
@@ -148,11 +147,18 @@ class Resource(metaclass=MetaResource):
 
     @classmethod
     def resolve(cls, key):
-        """Resolve a CURIE using this class's prefixes."""
-        try:
-            return cls.prefixes.resolve(key)
-        except ValueError:
-            return cls.global_profile.resolve(key)
+        """Resolve a name using the class prefixes, then the global profile.
+
+        Raise ValueError if the profile returns None for an unknown term.
+        Graph matching would otherwise treat None as a wildcard.
+        """
+        expanded = cls.prefixes.expand(key)
+        if expanded is not None:
+            return expanded
+        resolved = cls.global_profile.resolve(key)
+        if resolved is None:
+            raise ValueError(f"Could not resolve {key!r}")
+        return resolved
 
     def __eq__(self, other):
         if isinstance(other, Resource):
@@ -266,7 +272,7 @@ class Resource(metaclass=MetaResource):
         """Fetch the objects of a predicate of this subject, dictionary-style.
 
         This is the primary mechanism for predicate access. You can either
-        provide a predicate name, as a complete URL or CURIE:
+        provide a predicate name, as a complete URL or prefixed name:
 
         resource['rdfs:label']
         resource['http://www.w3.org/2000/01/rdf-schema#label']

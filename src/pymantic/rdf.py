@@ -3,6 +3,8 @@
 import logging
 
 from pymantic.primitives import (
+    RDF_LANGSTRING,
+    XSD_STRING,
     BlankNode,
     Literal,
     NamedNode,
@@ -17,6 +19,11 @@ from pymantic.primitives import (
 import pymantic.util as util
 
 log = logging.getLogger(__name__)
+
+# The datatypes a literal gets from the way it is written rather than from a
+# datatype of its own: a simple literal's xsd:string and a language-tagged
+# string's rdf:langString.
+IMPLIED_DATATYPES = frozenset((XSD_STRING, RDF_LANGSTRING))
 
 
 class MetaResource(type):
@@ -172,14 +179,17 @@ class Resource(metaclass=MetaResource):
         return hash(self.subject)
 
     def bare_literals(self, predicate):
-        """Return the objects of a predicate that have neither language nor datatype."""
+        """Return the objects for a predicate that are simple literals.
+
+        A simple literal has no language and the datatype xsd:string, which
+        RDF 1.1 Concepts 3.3 gives every literal written without one.
+        """
         return [
             t.object
             for t in self.graph.match(self.subject, predicate, None)
-            if hasattr(t.object, "language")
+            if isinstance(t.object, Literal)
             and t.object.language is None
-            and hasattr(t.object, "datatype")
-            and t.object.datatype is None
+            and t.object.datatype == XSD_STRING
         ]
 
     def objects_by_lang(self, predicate, lang=None):
@@ -205,17 +215,20 @@ class Resource(metaclass=MetaResource):
             ]
 
     def objects_by_datatype(self, predicate, datatype=None):
-        """Return the objects of a predicate with the given datatype.
+        """Return the literal objects for a predicate, selected by datatype.
 
-        If datatype is None, return the objects that have any datatype. If
-        datatype is "", return the objects with neither language nor datatype,
-        as :meth:`bare_literals` does.
+        With a datatype, the literals that have it. With ``""``, the simple
+        literals, as :meth:`bare_literals` returns them. With None, the
+        literals whose datatype is neither xsd:string nor rdf:langString,
+        the two a literal has when it is written without a datatype. A
+        literal written ``"v"^^xsd:string`` is the same term as ``"v"``, so
+        it is left out too.
         """
         if datatype:
             return [
                 t.object
                 for t in self.graph.match(self.subject, predicate, None)
-                if hasattr(t.object, "datatype") and t.object.datatype == datatype
+                if isinstance(t.object, Literal) and t.object.datatype == datatype
             ]
         elif datatype == "":
             return self.bare_literals(predicate)
@@ -223,7 +236,8 @@ class Resource(metaclass=MetaResource):
             return [
                 t.object
                 for t in self.graph.match(self.subject, predicate, None)
-                if hasattr(t.object, "datatype") and t.object.datatype is not None
+                if isinstance(t.object, Literal)
+                and t.object.datatype not in IMPLIED_DATATYPES
             ]
 
     def objects_by_type(self, predicate, resource_class=None):

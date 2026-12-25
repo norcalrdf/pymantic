@@ -10,10 +10,12 @@ requirements.txt
 """
 nav = [
   {"Getting started" = "index.md"},
+  {"Guides" = ["graph-comparison.md"]},
   {"API reference" = [
     {"Overview" = "contents.md"},
     "modules/primitives.md",
     "modules/parsers.md",
+    "modules/compare.md",
     "modules/serializers.md",
     "modules/rdf.md",
   ]},

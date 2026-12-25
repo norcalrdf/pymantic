@@ -64,18 +64,17 @@ subject. Use it when you already know which river you want to look up.
 ## Query a named graph
 
 N-Quads can add a fourth field to a statement to identify its graph.
-By default, the N-Quads parser puts the quads in a `Graph`. Pass a
-[`Dataset`](modules/primitives.md#pymantic.primitives.Dataset) to search
+The N-Quads parser returns a
+[`Dataset`](modules/primitives.md#pymantic.primitives.Dataset) that you can search
 by graph name. Here only one of two surveys recorded the name “Thames”.
 
 ```pycon
 >>> from pymantic.parsers import nquads_parser
->>> from pymantic.primitives import Dataset
 >>> surveys = """
 ... <https://example.org/river> <https://example.org/name> "Thames" <https://example.org/a> .
 ... <https://example.org/river> <https://example.org/name> "Isis" <https://example.org/b> .
 ... """
->>> dataset = nquads_parser.parse(surveys, graph=Dataset())
+>>> dataset = nquads_parser.parse(surveys)
 >>> survey = NamedNode("https://example.org/a")
 >>> [quad.object.value for quad in dataset.match(graph=survey)]
 ['Thames']

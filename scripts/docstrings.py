@@ -21,6 +21,8 @@ Run from the repository root with `python -m doctest scripts/docstrings.py`.
 '[Line-TriG](../line-trig.md)'
 >>> render(":doc:`/graph-comparison` and :data:`EMPTY_GRAPH`", graph)
 '[Graph comparison](../graph-comparison.md) and `EMPTY_GRAPH`'
+>>> render(":func:`functools.partial`", graph)
+'[`functools.partial`](https://docs.python.org/3/library/functools.html#functools.partial)'
 >>> render(":meth:`str.translate`", graph)
 '[`str.translate`](https://docs.python.org/3/library/stdtypes.html#str.translate)'
 >>> print(render("Usage::\n\n  x = 1\n\n  print(':class:`Graph`')", graph))
@@ -60,8 +62,9 @@ def render(text, obj):
         if role == "data":
             return f"`{name}`"
         first, dot, rest = name.partition(".")
-        if first == "str":
-            return f"[`{name}`](https://docs.python.org/3/library/stdtypes.html#{name})"
+        module = {"str": "stdtypes", "functools": "functools"}.get(first)
+        if module:
+            return f"[`{name}`](https://docs.python.org/3/library/{module}.html#{name})"
         target = name if first == obj.package.name else obj.resolve(first) + dot + rest
         label = name.split(".")[-1] if short else name
         return f"[`{label}`][{target}]"

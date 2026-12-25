@@ -24,8 +24,13 @@ class BaseParser:
         return self.env.createLiteral(value=value, datatype=datatype)
 
     def make_language_literal(self, value, lang=None):
+        """Create a literal from a tag with an optional direction such as en--ltr."""
         if lang:
-            return self.env.createLiteral(value=value, language=lang)
+            language, _, direction = lang.partition("--")
+            # A tag without "--" has no direction; Literal rejects "".
+            return self.env.createLiteral(
+                value=value, language=language, direction=direction or None
+            )
         else:
             return self.env.createLiteral(value=value)
 

@@ -1,0 +1,13 @@
+# See benchmarks/README.rst. One serial FHIR worker peaked at 3 GiB on Onyx.
+services:
+  job:
+    image: docker.io/library/python:3.15.3-slim-trixie
+    environment:
+      PIP_CACHE_DIR: /cache/pip
+      PYTHONHASHSEED: "0"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - graph-index-py315:/cache
+volumes:
+  graph-index-py315:
+    x-allmyram: {pad: {max: 5G}}

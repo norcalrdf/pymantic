@@ -39,7 +39,7 @@ from pymantic.serializers import (
 from pymantic.term_dictionary import TermDictionary
 from pymantic.triple_index import ChangeCounter, TripleIndex
 from pymantic.uri_schemes import schemes as registered_schemes
-from pymantic.util import ABSOLUTE_IRI
+from pymantic.util import ABSOLUTE_IRI, split_compact_iri
 
 # Builds a Triple without the Python-level __new__, for the hot read paths.
 _new_triple = tuple.__new__
@@ -1482,14 +1482,16 @@ class PrefixMap(collections.OrderedDict):
         """
         if isinstance(value, NamedNode):
             return value
-        prefix, colon, suffix = value.partition(":")
-        if not colon:
+        parts = split_compact_iri(value)
+        if parts is not None:
+            prefix, suffix = parts
+            if prefix in self:
+                return Prefix(self[prefix])(suffix)
+        elif ":" not in value:
             if "" in self:
                 return Prefix(self[""])(value)
             if value in self:
                 return Prefix(self[value])("")
-        elif not suffix.startswith("//") and prefix in self:
-            return Prefix(self[prefix])(suffix)
         return None
 
     def resolve(self, value):

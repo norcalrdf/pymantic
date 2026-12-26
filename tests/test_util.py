@@ -6,8 +6,24 @@ from pymantic.util import (
     quote_normalized_iri,
     resolve_iri,
     smart_urljoin,
+    split_compact_iri,
     strips_to_relative_reference,
 )
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("geo:a:b", ("geo", "a:b")),
+        ("geo:", ("geo", "")),
+        (":local", ("", "local")),
+        ("geo:/path", ("geo", "/path")),
+        ("geo://host", None),
+        ("local", None),
+    ],
+)
+def test_split_compact_iri(value, expected):
+    assert split_compact_iri(value) == expected
 
 
 def test_normalize_iri_no_escapes():

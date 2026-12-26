@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 import re
 
 from pymantic.serializers import IRIREF_FORBIDDEN
-from pymantic.util import resolve_iri
+from pymantic.util import ABSOLUTE_IRI, resolve_iri, split_compact_iri
 
 from .loading import ParseState, RemoteContextsDisabledError, load
 from .source import Document, JSONLDError, Location
@@ -49,7 +49,6 @@ KEYWORDS = (
     }
 )
 _RESERVED = re.compile(r"@[A-Za-z]+")
-_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*:")
 
 
 @dataclass(frozen=True)
@@ -125,7 +124,7 @@ def is_absolute(value):
     """Recognize an IRI with a scheme, excluding blank node identifiers."""
     return (
         isinstance(value, str)
-        and _SCHEME.match(value) is not None
+        and ABSOLUTE_IRI.match(value) is not None
         and IRIREF_FORBIDDEN.isdisjoint(value)
     )
 
@@ -148,9 +147,10 @@ def expand_iri(
     if term and (vocab or term.iri in KEYWORDS):
         return term.iri
     if ":" in value[1:]:
-        prefix, suffix = value.split(":", 1)
-        if prefix == "_" or suffix.startswith("//"):
+        parts = split_compact_iri(value)
+        if parts is None or value.startswith("_:"):
             return value
+        prefix, suffix = parts
         if define:
             define(prefix)
         term = active.terms.get(prefix)
@@ -464,7 +464,7 @@ def _defaults(result, local, origin, legacy, remote):
         base = local["@base"]
         # Preserve scheme-bearing bases for expansion. RDF conversion drops
         # references resolving to malformed IRIs (W3C toRdf list case li12).
-        if base is None or (isinstance(base, str) and _SCHEME.match(base)):
+        if base is None or (isinstance(base, str) and ABSOLUTE_IRI.match(base)):
             result.base = base
         elif (
             isinstance(base, str)

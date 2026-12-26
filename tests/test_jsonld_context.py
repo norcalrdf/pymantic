@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 import sys
 from urllib.parse import unquote, urlsplit
+import warnings
 
 pytest.importorskip("jiter")
 
@@ -23,6 +24,7 @@ from pymantic.parsers._jsonld.source import (  # noqa: E402
     Location,
     decode,
 )
+from pymantic.primitives import PrefixMap, UnknownSchemeWarning  # noqa: E402
 
 
 def test_term_origin():
@@ -45,6 +47,24 @@ def parse(local, *, active=None, state=None, **kwargs):
         ("@context",),
         **kwargs,
     )
+
+
+def test_compact_iri_resolution_matches_prefix_map():
+    prefixes = PrefixMap({"geo": "https://example.org/"})
+    active = parse({"place": "geo:a:b", **prefixes})
+    assert active.terms["place"].iri == "https://example.org/a:b"
+    for value in ("geo:a:b", "geo://host", "urn:example:item"):
+        assert expand_iri(
+            active, value, vocab=True, relative=False
+        ) == prefixes.resolve(value)
+    with pytest.warns(UnknownSchemeWarning, match="customscheme"):
+        assert prefixes.resolve("customscheme:item") == "customscheme:item"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UnknownSchemeWarning)
+        assert (
+            expand_iri(active, "customscheme:item", vocab=True, relative=False)
+            == "customscheme:item"
+        )
 
 
 def test_base_vocab_and_null_reset():

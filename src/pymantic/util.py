@@ -104,6 +104,19 @@ IRI_REFERENCE_RE = re.compile(
 ABSOLUTE_IRI = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*:")
 
 
+def split_compact_iri(value):
+    """Return the prefix and suffix eligible for expansion, or None.
+
+    JSON-LD leaves an authority introduced by // alone even when the
+    scheme is also a declared prefix. Only the first colon separates
+    the prefix from the suffix.
+    """
+    prefix, colon, suffix = value.partition(":")
+    if not colon or suffix.startswith("//"):
+        return None
+    return prefix, suffix
+
+
 def split_iri_reference(reference):
     """Split an IRI reference into (scheme, authority, path, query, fragment).
 

@@ -171,3 +171,68 @@ def test_inherited_location_advances_one_level_per_pass(graph):
     graph.addAll(list(inherited_locations()))
     assert alcove["m:room"].subject == M("west")
     assert list(inherited_locations()) == []
+
+
+def test_all_required_types_must_be_present(graph):
+    class JointExhibit(Exhibit):
+        rdf_classes = (M("Gallery"), M("Painting"))
+
+    work = Painting.new(graph, M("work"))
+    assert not work.as_(JointExhibit).is_a()
+    assert not JointExhibit.in_graph(graph)
+    graph.add(Triple(work.subject, RDF("type"), M("Gallery")))
+    assert work.as_(JointExhibit).is_a()
+    assert JointExhibit.in_graph(graph) == {work}
+
+
+def test_scalar_priority_and_multiple_matches(graph):
+    hall = Gallery.new(graph, M("hall"))
+    title = M("title")
+    values = [Literal("plain"), Literal(23), M("annex"), Literal("Sea", "en-GB")]
+    for value in values:
+        graph.add(Triple(hall.subject, title, value))
+        assert hall["m:title"] == value
+    assert hall.get_scalar(("m:title", "en")) == values[-1]
+    graph.add(Triple(hall.subject, title, Literal("Ocean", "en-US")))
+    with pytest.raises(ValueError, match="more than one"):
+        hall["m:title"]
+    assert set(hall["m:title", None]) == {*values, Literal("Ocean", "en-US")}
+
+
+def test_copy_erase_and_property_iteration(graph):
+    work = Painting.new(graph, M("work"))
+    work["m:title"] = "Dunes"
+    work["m:year"] = 1990
+    expected = set(work)
+    duplicate = work.copy(M("print"))
+    assert isinstance(duplicate, Painting)
+    assert set(duplicate) == expected
+    work.erase()
+    assert list(work) == []
+    assert set(duplicate) == expected
+
+
+def test_scalar_fallback_ignores_order_and_keeps_ties(graph):
+    hall = Gallery.new(graph, M("hall"))
+    title = M("title")
+    for value in (Literal("East", "en"), M("other"), M("annex"), Literal("plain")):
+        graph.add(Triple(hall.subject, title, value))
+    assert hall["m:title"] == Literal("East", "en")
+    del hall["m:title"]
+    with pytest.raises(ValueError, match="more than one"):
+        hall["m:title"]
+    del hall["m:title"]
+    assert hall["m:title"] == Literal("plain")
+    assert hall.objects_by_lang(title) == []
+    assert hall.objects_by_datatype(title, "") == [Literal("plain")]
+
+
+def test_label_and_list_membership_after_edits(graph):
+    work = Painting.new(graph, M("work"))
+    assert str(work) == str(work.subject)
+    work["rdfs:label"] = "Untitled"
+    assert str(work) == "Untitled"
+    assert not List.is_list(work.subject, graph)
+    graph.add(Triple(work.subject, RDF("rest"), RDF("nil")))
+    assert List.is_list(work.subject, graph)
+    assert Resource.in_graph(graph) == set()

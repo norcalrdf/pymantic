@@ -15,7 +15,7 @@ rejected with a ``ValueError`` naming its line number.
 
 from collections import namedtuple
 from lark import Lark
-from lark.exceptions import LarkError
+from lark.exceptions import LarkError, UnexpectedInput
 import re
 
 from pymantic.primitives import Graph, Quad
@@ -114,6 +114,9 @@ class LineTriGParser(LarkParser):
             for number, line in enumerate(lines, start=1):
                 try:
                     statements = list(self.lark.parse(line))
+                except UnexpectedInput as error:
+                    error.line = number
+                    raise ValueError(str(error)) from error
                 except (LarkError, ValueError) as error:
                     raise ValueError(f"line {number}: {error}") from error
                 for statement in statements:

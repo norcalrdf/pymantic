@@ -3,6 +3,7 @@
 import argparse
 from fileinput import FileInput
 from lark.exceptions import LarkError, UnexpectedInput, VisitError
+import os
 from pathlib import Path
 import sys
 
@@ -16,6 +17,7 @@ from pymantic.parsers import (
 )
 from pymantic.primitives import Dataset
 from pymantic.serializers import (
+    IRIREF_FORBIDDEN,
     serialize_linetrig,
     serialize_nquads,
     serialize_ntriples,
@@ -84,7 +86,9 @@ def _arguments(argv):
             help="use offline Schema.org compatibility mode for JSON-LD",
         )
     args = parser.parse_args(argv)
-    if args.base is not None and not ABSOLUTE_IRI.match(args.base):
+    if args.base is not None and (
+        not ABSOLUTE_IRI.match(args.base) or not IRIREF_FORBIDDEN.isdisjoint(args.base)
+    ):
         parser.error("--base requires an absolute IRI")
     if args.command == "compare" and args.source == args.other == "-":
         parser.error("only one input can be stdin")
@@ -110,18 +114,18 @@ def _jsonld(source, syntax, data, base, schema_org):
     parser = JSONLDParser(mode="schema.org" if schema_org else "strict")
     diagnostics = []
     options = {"base": base} if base else {}
-    if syntax in ("url", "xhtml"):
-        options["documentLoader"] = load_document
-        result = parser.parse_url(source, options=options, diagnostics=diagnostics)
-    else:
+    try:
+        if syntax in ("url", "xhtml"):
+            options["documentLoader"] = load_document
+            return parser.parse_url(source, options=options, diagnostics=diagnostics)
         parse = parser.parse_html if syntax == "html" else parser.parse
-        result = parse(data, source=source, options=options, diagnostics=diagnostics)
-    for item in diagnostics:
-        print(
-            f"{item.location}: {item.code}: {item.reason} ({item.action})",
-            file=sys.stderr,
-        )
-    return result
+        return parse(data, source=source, options=options, diagnostics=diagnostics)
+    finally:
+        for item in diagnostics:
+            print(
+                f"{item.location}: {item.code}: {item.reason} ({item.action})",
+                file=sys.stderr,
+            )
 
 
 def _read_lines(source, syntax):
@@ -157,6 +161,8 @@ def _read(source, args):
         syntax = args.syntax or syntax
     if syntax not in INPUTS:
         raise ValueError(f"{source}: specify the input format with --from")
+    if source == "-" and sys.stdin is None:
+        raise ValueError("stdin is closed")
     if syntax in ("ntriples", "nquads"):
         return _read_lines(source, syntax)
     if source == "-":
@@ -165,7 +171,11 @@ def _read(source, args):
         base = args.base or Path.cwd().as_uri().removesuffix("/") + "/"
     else:
         data = path.read_bytes()
-        base = args.base or path.absolute().as_uri()
+        file_url = path.absolute().as_uri()
+        base = args.base or file_url
+        if syntax in ("html", "xhtml"):
+            # A fragment selects a script by ID. Escape literal # in filenames.
+            source = file_url
     if syntax in ("jsonld", "html", "xhtml"):
         return _jsonld(source, syntax, data, base, args.schema_org)
     try:
@@ -211,12 +221,26 @@ def main(argv=None):
     """Run one command and return a shell exit status."""
     args = _arguments(argv)
     try:
+        if argv is None and sys.stdin is not None:
+            # FileInput uses stdin's existing decoder for "-", even with encoding set.
+            sys.stdin.reconfigure(encoding="utf-8", errors="strict")
         dataset = _read(args.source, args)
         if args.command == "compare":
             return 0 if isomorphic(dataset, _read(args.other, args)) else 1
         if args.command != "validate":
+            if sys.stdout is None:
+                raise ValueError("stdout is closed")
+            if argv is None:
+                sys.stdout.reconfigure(encoding="utf-8", errors="strict", newline="\n")
             _write(dataset, args.to)
+            sys.stdout.flush()
         return 0
+    except BrokenPipeError:
+        # Prevent a second failed flush during interpreter shutdown.
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        print("pymantic: output pipe closed", file=sys.stderr)
+        return 2
     except (OSError, ValueError, ImportError, Undecidable) as exc:
         print(f"pymantic: {exc}", file=sys.stderr)
         return 2

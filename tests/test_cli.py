@@ -2,6 +2,7 @@
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.util import find_spec
+import os
 import pytest
 import subprocess
 import sys
@@ -182,6 +183,7 @@ def test_xhtml_extract(tmp_path, capsys):
     [
         (["validate"], "--from"),
         (["validate", "--base", "relative"], "absolute IRI"),
+        (["validate", "--base", "https://bad host/"], "absolute IRI"),
         (["compare", "-", "-"], "only one input"),
     ],
 )
@@ -220,3 +222,68 @@ def test_invalid_utf8_in_line_input(tmp_path, capsys):
     assert main(["validate", str(path)]) == 2
     out, err = capsys.readouterr()
     assert not out and f"{path}: line 2" in err and "utf-8" in err
+
+
+@pytest.mark.skipif(sys.platform == "emscripten", reason="requires subprocesses")
+def test_pipeline_utf8():
+    command = [sys.executable, "-m", "pymantic"]
+    env = dict(os.environ, PYTHONIOENCODING="latin1")
+    invalid = subprocess.run(
+        command + ["validate", "--from", "nt"],
+        env=env,
+        input=b'<urn:s> <urn:p> "\xff" .\n',
+        capture_output=True,
+    )
+    assert invalid.returncode == 2 and not invalid.stdout
+    assert b"<stdin>: line 1" in invalid.stderr and b"utf-8" in invalid.stderr
+    valid = subprocess.run(
+        command + ["convert", "--from", "ttl"],
+        env=env,
+        input=TRIPLE.encode(),
+        capture_output=True,
+    )
+    assert (valid.returncode, valid.stdout, valid.stderr) == (0, TRIPLE.encode(), b"")
+
+
+@pytest.mark.skipif(
+    sys.platform in ("emscripten", "win32"), reason="requires POSIX pipes"
+)
+def test_closed_pipe():
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, "wb") as output:
+        run = subprocess.run(
+            [sys.executable, "-m", "pymantic", "convert", "--from", "nt"],
+            input=TRIPLE.encode(),
+            stdout=output,
+            stderr=subprocess.PIPE,
+        )
+    assert (run.returncode, run.stderr) == (2, b"pymantic: output pipe closed\n")
+
+
+def test_extract_local_filename_with_hash(tmp_path, capsys):
+    pytest.importorskip("selectolax")
+    path = tmp_path / "visit#1.html"
+    path.write_text(HTML + HTML.replace("urn:s", "urn:t"), encoding="utf8")
+    assert main(["extract", str(path)]) == 0
+    out, err = capsys.readouterr()
+    assert not err
+    assert set(out.splitlines(True)) == {TRIPLE, TRIPLE.replace("urn:s", "urn:t")}
+
+
+def test_linetrig_reports_only_document_line(tmp_path, capsys):
+    path = tmp_path / "bad.trig"
+    path.write_text("# comment\n<urn:g> { <urn:s> <urn:p> . }\n")
+    assert main(["validate", str(path)]) == 2
+    out, err = capsys.readouterr()
+    assert not out and str(path) in err and "line 2" in err and "line 1" not in err
+
+
+def test_schema_diagnostics_survive_later_error(tmp_path, capsys):
+    pytest.importorskip("jiter")
+    path = tmp_path / "bad.jsonld"
+    path.write_text('{"@context":"https://bad.example/","@id":42}')
+    assert main(["convert", "--schema-org", str(path)]) == 2
+    out, err = capsys.readouterr()
+    assert not out and "ignored-context" in err and "/@context" in err
+    assert "invalid @id value" in err and "/@id" in err

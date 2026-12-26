@@ -44,7 +44,10 @@ the current directory. Pass `--base https://example.org/` to override it.
 | `html`, `xhtml` | `.html`, `.htm`, `.xhtml` | Input only |
 
 `convert` and `extract` write N-Quads to stdout by default. Choose another
-format with `--to`. The CLI refuses conversions that would drop named graphs.
+format with `--to`. The CLI refuses output formats that would drop named
+graphs from the parsed dataset. The [JSON-LD parser](modules/parsers.md#options-and-migration-from-pyld)
+omits graphs that produce no quads and uses the JSON-LD default of
+discarding text direction during RDF conversion.
 `canonicalize` writes sorted N-Quads with Pymantic's
 [stable blank node labels](graph-comparison.md). These labels are specific
 to Pymantic and differ from W3C RDFC-1.0.

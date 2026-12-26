@@ -14,10 +14,10 @@ A **graph** holds triples. A **dataset** can hold multiple graphs.
 | N-Triples | [`ntriples_parser.parse`](modules/parsers.md#pymantic.parsers.lark.ntriples) | Graph | [`serialize_ntriples`](modules/serializers.md#pymantic.serializers.serialize_ntriples) |
 | N-Quads | [`nquads_parser.parse`](modules/parsers.md#pymantic.parsers.lark.nquads) | [Dataset](index.md#query-a-named-graph) | [`serialize_nquads`](modules/serializers.md#pymantic.serializers.serialize_nquads) |
 | [Line-TriG](line-trig.md) | [`linetrig_parser.parse`](modules/parsers.md#pymantic.parsers.lark.linetrig) | Dataset | [`serialize_linetrig`](modules/serializers.md#pymantic.serializers.serialize_linetrig) |
-| JSON-LD | [`jsonld_parser.parse_json`](modules/parsers.md#pymantic.parsers.jsonld) | Dataset | Unsupported |
+| JSON-LD | [`jsonld_parser.parse`](modules/parsers.md#pymantic.parsers.jsonld) | Dataset | Unsupported |
 
 Pass text or an open text file to `parse`. For JSON-LD, [install the extra](index.md#install)
-and pass a decoded JSON object or array to `parse_json`.
+and use `parse_json` if you already have a decoded object or array.
 
 ## Work with RDF
 

@@ -113,7 +113,7 @@ def test_no_syntax_repair(mode):
 
 def test_foreign_context_diagnostics_follow_occurrences():
     pytest.importorskip("jiter")
-    from pymantic.parsers._jsonld.parser import JSONLDParser
+    from pymantic.parsers.jsonld import JSONLDParser
 
     foreign = "https://elsewhere.example/"
     document = {

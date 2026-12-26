@@ -29,8 +29,10 @@ Requirements
 ``lark`` is used for the Turtle and NTriples parser.
 The ``requests`` library is used for HTTP requests and the SPARQL client.
 ``rdflib`` is required by the SPARQL client as well.
-``pyld`` provides the JSON-LD parser and is installed with the ``jsonld``
-extra.
+The optional ``jsonld`` extra uses ``jiter`` to decode JSON, ``rfc8785``
+to canonicalize JSON literals and ``pywhatwgurl`` to resolve HTML base URLs.
+Installing jiter from source requires Rust.
+A compatible binary wheel needs no local Rust toolchain.
 
 
 Install
@@ -47,6 +49,10 @@ install the ``jsonld`` extra:
 
     $ pip install 'pymantic[jsonld]'
 
+For JSON-LD extraction from HTML, install ``pymantic[html]``. It includes
+the JSON-LD dependencies and Selectolax. XHTML uses the XML parser and
+only needs ``pymantic[jsonld]``.
+
 
 Documentation
 =============
@@ -55,7 +61,7 @@ Read the `Pymantic documentation <https://pymantic.readthedocs.io/en/latest/>`_
 or build it from a checkout using Python 3.14 in a virtual environment.
 From the repository root, run::
 
-    $ python -m pip install -r docs/requirements.txt '.[jsonld]'
+    $ python -m pip install -r docs/requirements.txt '.[html]'
     $ python -m doctest docs/index.md docs/modules/*.md src/pymantic/primitives.py scripts/docstrings.py
     $ python -m zensical build --clean --strict
 

@@ -17,6 +17,16 @@ All notable changes to pymantic are recorded here. The format follows
   keeps observations from different source graphs separate.
   `Coding.pairs_in_dataset()` finds codes from different systems that
   occur together in a FHIR coding list.
+- The optional JSON-LD parser reads text, bytes, streams, decoded JSON and
+  static HTML scripts. It uses jiter for decoding and converts expanded
+  documents into Pymantic terms. Errors include source positions and JSON
+  Pointers where available. `JSONLDParser(mode="schema.org")` uses an offline
+  context and reports compatibility decisions through `diagnostics=`.
+  `rdfDirection="rdf12"` selects native directional language-tagged strings.
+  Existing `PyLDLoader` and `UnsafePyLDLoader` entry points remain available.
+  Catch `JSONLDError` in place of PyLD's exception and use Pymantic serializers
+  for output. The extra now installs jiter and rfc8785 in place of PyLD.
+
 - `pymantic.compare`, with `isomorphic(a, b)` to decide whether two graphs
   or datasets are the same up to blank node labels, and
   `canonical_labels(graph)` to give every blank node a label derived from

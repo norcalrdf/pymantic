@@ -212,12 +212,13 @@ the index and hashing the results. The job uses the same examples module
 in both trees and checks the output digests.
 
 To reproduce the Onyx comparison with the revision before the Resource
-optimizations, run these jobs separately.
+optimizations, run these jobs separately. The source tree at a71b1ba
+matches the measured baseline 9251483 byte for byte.
 
 .. code-block:: sh
 
-    python3 benchmarks/submit_comparison.py --base 9251483 --only resources --pairs 8 --workers 1
-    python3 benchmarks/submit_comparison.py --base 9251483 --only fhir-resources --only shape-resources --only doid-resources --only obi-resources --workers 4 --pairs 3
+    python3 benchmarks/submit_comparison.py --base a71b1ba --only resources --pairs 8 --workers 1
+    python3 benchmarks/submit_comparison.py --base a71b1ba --only fhir-resources --only shape-resources --only doid-resources --only obi-resources --workers 4 --pairs 3
 
 On Onyx with CPython 3.15.3, comparing 9251483 to 5b32434, the median
 read times in milliseconds and median ratios over three pairs were as follows.
@@ -247,7 +248,7 @@ SKOS ancestor walks
 .. code-block:: sh
 
     python benchmarks/skos.py --depth 400
-    python3 benchmarks/submit_comparison.py --base 9251483 --only skos --pairs 5 --workers 1
+    python3 benchmarks/submit_comparison.py --base a71b1ba --only skos --pairs 5 --workers 1
 
 This application rule runs once per skos:broader edge. A concept without
 skos:related inherits the first related value found by following the first
@@ -268,7 +269,7 @@ Library of Congress Subject Headings
 .. code-block:: sh
 
     python benchmarks/skos.py --lcsh --repeat 1
-    python3 benchmarks/submit_comparison.py --base 9251483 --only lcsh --pairs 1 --workers 1
+    python3 benchmarks/submit_comparison.py --base a71b1ba --only lcsh --pairs 1 --workers 1
 
 This opt-in workload downloads the SKOS N-Triples export from
 https://id.loc.gov/download/ into benchmarks/data/lcsh.nt.gz. The Library
@@ -294,7 +295,7 @@ the cost of a full collection with live results.
 .. code-block:: sh
 
     python benchmarks/skos.py --lcsh --gc --repeat 1
-    python3 benchmarks/submit_comparison.py --base 9251483 --only lcsh-gc --pairs 1 --workers 1
+    python3 benchmarks/submit_comparison.py --base a71b1ba --only lcsh-gc --pairs 1 --workers 1
 
 The per-pass dictionary maps ancestor nodes to the first related node
 or None for a miss. It holds references to graph terms. The reported

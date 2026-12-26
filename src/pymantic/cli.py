@@ -1,0 +1,202 @@
+"""Read, check and convert RDF documents from the command line."""
+
+import argparse
+from lark.exceptions import LarkError, VisitError
+from pathlib import Path
+import sys
+
+from pymantic import version
+from pymantic.compare import Undecidable, isomorphic
+from pymantic.parsers import (
+    linetrig_parser,
+    nquads_parser,
+    ntriples_parser,
+    turtle_parser,
+)
+from pymantic.primitives import Dataset
+from pymantic.serializers import (
+    serialize_linetrig,
+    serialize_nquads,
+    serialize_ntriples,
+    serialize_turtle,
+    stable_lines,
+)
+from pymantic.util import ABSOLUTE_IRI
+
+ALIASES = {
+    "ttl": "turtle",
+    "nt": "ntriples",
+    "nq": "nquads",
+    "trig": "linetrig",
+    "json": "jsonld",
+    "htm": "html",
+}
+OUTPUTS = ("ntriples", "nquads", "turtle", "linetrig")
+INPUTS = (*OUTPUTS, "jsonld", "html", "xhtml")
+
+
+def _format(name):
+    return ALIASES.get(name.lower(), name.lower())
+
+
+def _arguments(argv):
+    parser = argparse.ArgumentParser(prog="pymantic", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"pymantic {version}")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for command, description in (
+        ("convert", "Convert RDF to another syntax."),
+        ("validate", "Check that a document parses. Success is silent."),
+        ("extract", "Extract JSON-LD from HTML or an HTTP(S) URL."),
+        ("canonicalize", "Write Pymantic stable N-Quads (distinct from RDFC-1.0)."),
+        ("compare", "Compare RDF up to blank node names. Exit 1 if different."),
+    ):
+        sub = commands.add_parser(command, help=description, description=description)
+        if command == "compare":
+            sub.add_argument("source", metavar="LEFT")
+            sub.add_argument("other", metavar="RIGHT")
+        else:
+            sub.add_argument(
+                "source", nargs="?", default="-", help="file or - for stdin (default)"
+            )
+        if command != "extract":
+            sub.add_argument(
+                "--from",
+                dest="syntax",
+                choices=INPUTS,
+                type=_format,
+                help="input format (default from filename, .trig means Line-TriG)",
+            )
+        if command == "canonicalize":
+            sub.set_defaults(to="canonicalize")
+        if command in ("convert", "extract"):
+            sub.add_argument(
+                "--to",
+                choices=OUTPUTS,
+                type=_format,
+                default="nquads",
+                help="stdout format (default nquads)",
+            )
+        sub.add_argument("--base", help="absolute base IRI for relative references")
+        sub.add_argument(
+            "--schema-org",
+            action="store_true",
+            help="use offline Schema.org compatibility mode for JSON-LD",
+        )
+    args = parser.parse_args(argv)
+    if args.base is not None and not ABSOLUTE_IRI.match(args.base):
+        parser.error("--base requires an absolute IRI")
+    if args.command == "compare" and args.source == args.other == "-":
+        parser.error("only one input can be stdin")
+    return args
+
+
+def _jsonld(source, syntax, data, base, schema_org):
+    from pymantic.parsers.jsonld import (
+        JSONLDParser,
+        RemoteContextsDisabledError,
+        requests_loader,
+    )
+
+    def load_document(url, options):
+        # A context can reference the document's own URL, so check the
+        # request profile as well as the target.
+        if url != source or "requestProfile" in options:
+            raise RemoteContextsDisabledError(url)
+        if syntax == "url":
+            return requests_loader(url, options)
+        return {"document": data, "contentType": "application/xhtml+xml"}
+
+    parser = JSONLDParser(mode="schema.org" if schema_org else "strict")
+    diagnostics = []
+    options = {"base": base} if base else {}
+    if syntax in ("url", "xhtml"):
+        options["documentLoader"] = load_document
+        result = parser.parse_url(source, options=options, diagnostics=diagnostics)
+    else:
+        parse = parser.parse_html if syntax == "html" else parser.parse
+        result = parse(data, source=source, options=options, diagnostics=diagnostics)
+    for item in diagnostics:
+        print(
+            f"{item.location}: {item.code}: {item.reason} ({item.action})",
+            file=sys.stderr,
+        )
+    return result
+
+
+def _read(source, args):
+    if args.command == "extract" and source.startswith(("http://", "https://")):
+        return _jsonld(source, "url", None, args.base, args.schema_org)
+    path = Path(source)
+    syntax = _format(path.suffix[1:])
+    if args.command == "extract":
+        syntax = "xhtml" if syntax == "xhtml" else "html"
+    else:
+        syntax = args.syntax or syntax
+    if syntax not in INPUTS:
+        raise ValueError(f"{source}: specify the input format with --from")
+    if source == "-":
+        data = sys.stdin.buffer.read()
+        source = "<stdin>"
+        base = args.base or Path.cwd().as_uri().removesuffix("/") + "/"
+    else:
+        data = path.read_bytes()
+        base = args.base or path.absolute().as_uri()
+    if syntax in ("jsonld", "html", "xhtml"):
+        return _jsonld(source, syntax, data, base, args.schema_org)
+    try:
+        dataset = Dataset()
+        if syntax == "turtle":
+            turtle_parser.parse(data, graph=dataset.graphs[0], base=base)
+        elif syntax == "ntriples":
+            ntriples_parser.parse_string(data, graph=dataset.graphs[0])
+        elif syntax == "nquads":
+            return nquads_parser.parse_string(data)
+        else:
+            return linetrig_parser.parse_string(data)
+        return dataset
+    except VisitError as exc:
+        token = next(exc.obj.scan_values(lambda value: hasattr(value, "line")), None)
+        if token is not None:
+            source = f"{source}:{token.line}:{token.column}"
+        reason = exc.orig_exc
+        if exc.rule == "prefixed_name" and isinstance(reason, KeyError):
+            reason = f"undefined prefix {reason}"
+        raise ValueError(f"{source}: {reason}") from exc
+    except (LarkError, ValueError) as exc:
+        raise ValueError(f"{source}: {exc}") from exc
+
+
+def _write(dataset, syntax):
+    if syntax == "linetrig":
+        serialize_linetrig(dataset, sys.stdout)
+        return
+    graphs = dataset.graphs
+    if syntax in ("turtle", "ntriples"):
+        if len(graphs) > 1:
+            raise ValueError(f"{syntax} cannot represent named graphs")
+        serialize = serialize_turtle if syntax == "turtle" else serialize_ntriples
+        serialize(graphs[0], sys.stdout)
+        return
+    if any(len(graph) == 0 for graph in graphs[1:]):
+        raise ValueError(
+            "N-Quads cannot represent empty named graphs. Use convert --to linetrig."
+        )
+    if syntax == "canonicalize":
+        sys.stdout.writelines(stable_lines(dataset))
+    else:
+        serialize_nquads(dataset, sys.stdout)
+
+
+def main(argv=None):
+    """Run one command and return a shell exit status."""
+    args = _arguments(argv)
+    try:
+        dataset = _read(args.source, args)
+        if args.command == "compare":
+            return 0 if isomorphic(dataset, _read(args.other, args)) else 1
+        if args.command != "validate":
+            _write(dataset, args.to)
+        return 0
+    except (OSError, ValueError, ImportError, Undecidable) as exc:
+        print(f"pymantic: {exc}", file=sys.stderr)
+        return 2

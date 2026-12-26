@@ -15,6 +15,7 @@ class LarkParser:
         They are added to the provided graph, or to a new graph.
         """
         tf = self.lark.options.transformer
+        tf._check_sink(graph)
 
         try:
             if graph is None:

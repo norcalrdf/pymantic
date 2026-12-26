@@ -25,6 +25,7 @@ For example, convert Turtle to N-Triples and check the result in a pipeline.
 pymantic convert input.ttl --to ntriples | pymantic validate --from nt
 pymantic validate input.jsonld
 pymantic extract page.html --schema-org > page.nq
+pymantic extract page.html --schema-org --pretty > page.ttl
 pymantic canonicalize page.nq > sorted.nq
 pymantic compare page.nq sorted.nq
 ```
@@ -44,7 +45,8 @@ the current directory. Pass `--base https://example.org/` to override it.
 | `html`, `xhtml` | `.html`, `.htm`, `.xhtml` | Input only |
 
 `convert` and `extract` write N-Quads to stdout by default. Choose another
-format with `--to`. The CLI refuses output formats that would drop named
+format with `--to` or use `--pretty` for [pretty Turtle](modules/serializers.md#pretty-turtle).
+Turtle input prefixes carry through to pretty output. The CLI refuses output formats that would drop named
 graphs from the parsed dataset. The [JSON-LD parser](modules/parsers.md#options-and-migration-from-pyld)
 omits graphs that produce no quads and uses the JSON-LD default of
 discarding text direction during RDF conversion.

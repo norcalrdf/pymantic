@@ -287,3 +287,32 @@ def test_schema_diagnostics_survive_later_error(tmp_path, capsys):
     out, err = capsys.readouterr()
     assert not out and "ignored-context" in err and "/@context" in err
     assert "invalid @id value" in err and "/@id" in err
+
+
+def test_pretty_turtle(tmp_path, capsys):
+    path = tmp_path / "names.ttl"
+    path.write_text("@prefix : <urn:ex:> . :s :knows :a, :b ; a :Person .")
+    assert main(["convert", "--pretty", str(path)]) == 0
+    assert capsys.readouterr() == (
+        "@prefix : <urn:ex:> .\n\n:s a :Person ;\n    :knows :a, :b .\n",
+        "",
+    )
+    with pytest.raises(SystemExit) as exit_info:
+        main(["convert", "--pretty", "--to", "nt", str(path)])
+    assert exit_info.value.code == 2
+    assert "--pretty" in capsys.readouterr().err
+
+
+def test_pretty_extract(tmp_path, capsys):
+    pytest.importorskip("selectolax")
+    path = tmp_path / "school.html"
+    path.write_text(
+        '<script type="application/ld+json">{"@context":"https://schema.org",'
+        '"@type":"EducationalOrganization","name":"Summerfield"}</script>'
+    )
+    assert main(["extract", "--schema-org", "--pretty", str(path)]) == 0
+    out, err = capsys.readouterr()
+    assert not err
+    assert (
+        '[] a schema:EducationalOrganization ;\n    schema:name "Summerfield" .' in out
+    )

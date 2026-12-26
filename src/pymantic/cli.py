@@ -15,7 +15,7 @@ from pymantic.parsers import (
     ntriples_parser,
     turtle_parser,
 )
-from pymantic.primitives import Dataset
+from pymantic.primitives import Dataset, Profile
 from pymantic.serializers import (
     IRIREF_FORBIDDEN,
     serialize_linetrig,
@@ -73,10 +73,14 @@ def _arguments(argv):
             sub.set_defaults(to="canonicalize")
         if command in ("convert", "extract"):
             sub.add_argument(
+                "--pretty",
+                action="store_true",
+                help="write readable Turtle (implies --to turtle)",
+            )
+            sub.add_argument(
                 "--to",
                 choices=OUTPUTS,
                 type=_format,
-                default="nquads",
                 help="stdout format (default nquads)",
             )
         sub.add_argument("--base", help="absolute base IRI for relative references")
@@ -86,6 +90,10 @@ def _arguments(argv):
             help="use offline Schema.org compatibility mode for JSON-LD",
         )
     args = parser.parse_args(argv)
+    if args.command in ("convert", "extract"):
+        if args.pretty and args.to not in (None, "turtle"):
+            parser.error("--pretty requires Turtle output")
+        args.to = args.to or ("turtle" if args.pretty else "nquads")
     if args.base is not None and (
         not ABSOLUTE_IRI.match(args.base) or not IRIREF_FORBIDDEN.isdisjoint(args.base)
     ):
@@ -150,7 +158,7 @@ def _read_lines(source, syntax):
             raise ValueError(f"{name}: line {lines.filelineno()}: {exc}") from exc
 
 
-def _read(source, args):
+def _read(source, args, profile=None):
     if args.command == "extract" and source.startswith(("http://", "https://")):
         return _jsonld(source, "url", None, args.base, args.schema_org)
     path = Path(source)
@@ -182,7 +190,7 @@ def _read(source, args):
         if syntax == "linetrig":
             return linetrig_parser.parse_string(data)
         dataset = Dataset()
-        turtle_parser.parse(data, graph=dataset.graphs[0], base=base)
+        turtle_parser.parse(data, graph=dataset.graphs[0], base=base, profile=profile)
         return dataset
     except VisitError as exc:
         token = next(exc.obj.scan_values(lambda value: hasattr(value, "line")), None)
@@ -196,7 +204,7 @@ def _read(source, args):
         raise ValueError(f"{source}: {exc}") from exc
 
 
-def _write(dataset, syntax):
+def _write(dataset, syntax, profile=None):
     if syntax == "linetrig":
         serialize_linetrig(dataset, sys.stdout)
         return
@@ -204,8 +212,12 @@ def _write(dataset, syntax):
     if syntax in ("turtle", "ntriples"):
         if len(graphs) > 1:
             raise ValueError(f"{syntax} cannot represent named graphs")
-        serialize = serialize_turtle if syntax == "turtle" else serialize_ntriples
-        serialize(graphs[0], sys.stdout)
+        if syntax == "turtle":
+            serialize_turtle(
+                graphs[0], sys.stdout, profile=profile, pretty=profile is not None
+            )
+        else:
+            serialize_ntriples(graphs[0], sys.stdout)
         return
     if any(len(graph) == 0 for graph in graphs[1:]):
         raise ValueError(
@@ -224,7 +236,8 @@ def main(argv=None):
         if argv is None and sys.stdin is not None:
             # FileInput uses stdin's existing decoder for "-", even with encoding set.
             sys.stdin.reconfigure(encoding="utf-8", errors="strict")
-        dataset = _read(args.source, args)
+        profile = Profile() if getattr(args, "pretty", False) else None
+        dataset = _read(args.source, args, profile)
         if args.command == "compare":
             return 0 if isomorphic(dataset, _read(args.other, args)) else 1
         if args.command != "validate":
@@ -232,7 +245,7 @@ def main(argv=None):
                 raise ValueError("stdout is closed")
             if argv is None:
                 sys.stdout.reconfigure(encoding="utf-8", errors="strict", newline="\n")
-            _write(dataset, args.to)
+            _write(dataset, args.to, profile)
             sys.stdout.flush()
         return 0
     except BrokenPipeError:

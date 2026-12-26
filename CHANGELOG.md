@@ -17,6 +17,8 @@ All notable changes to pymantic are recorded here. The format follows
   keeps observations from different source graphs separate.
   `Coding.pairs_in_dataset()` finds codes from different systems that
   occur together in a FHIR coding list.
+- Use `serialize_turtle(..., pretty=True)` or `pymantic extract --pretty`
+  and `pymantic convert --pretty` for nested Turtle with Schema.org prefixes.
 - Run `pymantic` or `python -m pymantic` to convert and validate RDF,
   extract JSON-LD, compare graphs and datasets, and write stable N-Quads.
 - The optional JSON-LD parser reads text, bytes, streams, decoded JSON and

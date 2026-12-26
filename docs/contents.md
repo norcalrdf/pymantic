@@ -12,7 +12,8 @@ A **graph** holds triples. A **dataset** can hold multiple graphs.
 | --- | --- | --- | --- |
 | Turtle | [`turtle_parser.parse`](modules/parsers.md#pymantic.parsers.lark.turtle) | Graph | [`serialize_turtle`](modules/serializers.md#pymantic.serializers.serialize_turtle) |
 | N-Triples | [`ntriples_parser.parse`](modules/parsers.md#pymantic.parsers.lark.ntriples) | Graph | [`serialize_ntriples`](modules/serializers.md#pymantic.serializers.serialize_ntriples) |
-| N-Quads | [`nquads_parser.parse`](modules/parsers.md#pymantic.parsers.lark.nquads) | Graph by default, or [a supplied dataset](index.md#query-a-named-graph) | [`serialize_nquads`](modules/serializers.md#pymantic.serializers.serialize_nquads) |
+| N-Quads | [`nquads_parser.parse`](modules/parsers.md#pymantic.parsers.lark.nquads) | [Dataset](index.md#query-a-named-graph) | [`serialize_nquads`](modules/serializers.md#pymantic.serializers.serialize_nquads) |
+| [Line-TriG](line-trig.md) | [`linetrig_parser.parse`](modules/parsers.md#pymantic.parsers.lark.linetrig) | Dataset | [`serialize_linetrig`](modules/serializers.md#pymantic.serializers.serialize_linetrig) |
 | JSON-LD | [`jsonld_parser.parse_json`](modules/parsers.md#pymantic.parsers.jsonld) | Dataset | Unsupported |
 
 Pass text or an open text file to `parse`. For JSON-LD, [install the extra](index.md#install)

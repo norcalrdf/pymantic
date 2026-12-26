@@ -37,6 +37,13 @@ and pass decoded JSON to `parse_json`. Remote contexts are disabled by default.
       toc_label: N-Quads
       members: [nquads_parser]
 
+::: pymantic.parsers.lark.linetrig
+    options:
+      show_root_heading: true
+      heading: Line-TriG
+      toc_label: Line-TriG
+      members: [linetrig_parser, LineTriGParser]
+
 ::: pymantic.parsers.jsonld
     options:
       show_root_heading: true
@@ -84,6 +91,21 @@ and pass decoded JSON to `parse_json`. Remote contexts are disabled by default.
       heading_level: 3
 
 ::: pymantic.parsers.lark.nquads.NQuadsTransformer
+    options:
+      show_root_heading: true
+      heading_level: 3
+
+::: pymantic.parsers.lark.linetrig.LineTriGTransformer
+    options:
+      show_root_heading: true
+      heading_level: 3
+
+::: pymantic.parsers.lark.linetrig.EmptyGraph
+    options:
+      show_root_heading: true
+      heading_level: 3
+
+::: pymantic.parsers.lark.linetrig.stream_lines
     options:
       show_root_heading: true
       heading_level: 3

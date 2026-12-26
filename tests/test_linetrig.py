@@ -1,4 +1,4 @@
-"""Tests for the Line-TriG reader (docs/line-trig.rst)."""
+"""Tests for the Line-TriG reader (docs/line-trig.md)."""
 
 from io import StringIO
 import pytest

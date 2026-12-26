@@ -2620,3 +2620,102 @@ def test_plain_statement_lines_preserve_order_and_escaping(primitives):
             output = StringIO()
             write(items, output)
             assert output.getvalue() == expected
+
+
+@pytest.mark.parametrize("stable", [False, True])
+def test_pretty_turtle_school(turtle_parser, serialize_turtle, stable):
+    from pymantic.compare import isomorphic
+
+    graph = turtle_parser.parse("""
+        @prefix s: <http://schema.org/> .
+        [] s:name "Summerfield" ; a s:EducationalOrganization ;
+           s:areaServed [ s:name "Santa Rosa" ; a s:City ] ;
+           s:address [ a s:PostalAddress ; s:streetAddress "123 School Road" ;
+                       s:addressLocality "Santa Rosa" ] .
+    """)
+    out = StringIO()
+    serialize_turtle(graph, out, pretty=True, stable=stable)
+    assert out.getvalue() == """@prefix schema: <http://schema.org/> .
+
+[] a schema:EducationalOrganization ;
+    schema:name "Summerfield" ;
+    schema:address [
+        a schema:PostalAddress ;
+        schema:addressLocality "Santa Rosa" ;
+        schema:streetAddress "123 School Road"
+    ] ;
+    schema:areaServed [ a schema:City ; schema:name "Santa Rosa" ] .
+"""
+    assert isomorphic(graph, turtle_parser.parse(out.getvalue()))
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_pretty_schema_prefix(turtle_parser, serialize_turtle, scheme):
+    graph = turtle_parser.parse(f'<urn:s> <{scheme}://schema.org/name> "Foo" .')
+    out = StringIO()
+    serialize_turtle(graph, out, pretty=True)
+    assert f"@prefix schema: <{scheme}://schema.org/> ." in out.getvalue()
+    assert 'schema:name "Foo" .' in out.getvalue()
+
+
+def test_pretty_preserves_prefix_bindings_and_shared_nodes(
+    turtle_parser, serialize_turtle, profile
+):
+    from pymantic.compare import isomorphic
+
+    graph = turtle_parser.parse(
+        """
+        @prefix schema: <urn:local:> .
+        schema:s a <http://schema.org/Thing> ;
+            schema:p _:shared, schema:b ;
+            <https://schema.org/name> "test" .
+        _:shared schema:self _:shared ; schema:list (schema:a schema:b) .
+    """,
+        profile=profile,
+    )
+    original = dict(profile.prefixes)
+    out = StringIO()
+    serialize_turtle(graph, out, pretty=True, profile=profile)
+    text = out.getvalue()
+    assert dict(profile.prefixes) == original
+    assert "@prefix schema: <urn:local:> ." in text
+    assert "schema:list (schema:a schema:b)" in text
+    assert "schema:p _:" in text
+    assert isomorphic(graph, turtle_parser.parse(text))
+
+
+def test_pretty_types_do_not_change_other_uses_of_rdf_type(
+    turtle_parser, serialize_turtle
+):
+    from pymantic.compare import isomorphic
+
+    graph = turtle_parser.parse("""
+        @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+        rdf:type a <http://schema.org/Thing> ; <urn:see> rdf:type .
+    """)
+    out = StringIO()
+    serialize_turtle(graph, out, pretty=True)
+    assert "rdf:type a schema:Thing ;" in out.getvalue()
+    assert "<urn:see> rdf:type ." in out.getvalue()
+    assert isomorphic(graph, turtle_parser.parse(out.getvalue()))
+
+
+def test_pretty_stable_cycles_and_nested_values(turtle_parser, serialize_turtle):
+    from pymantic.compare import isomorphic
+
+    data = [
+        "_:a <urn:next> _:b .",
+        "_:b <urn:next> _:a .",
+        '[] <urn:quoted> <<( _:a <urn:p> "text"@en--ltr )>> .',
+        '[] <urn:members> [ <urn:name> "One" ], [ <urn:name> "Two" ], [ <urn:name> "Three" ] .',
+    ]
+    outputs = []
+    for lines in (data, reversed(data)):
+        graph = turtle_parser.parse("\n".join(lines))
+        out = StringIO()
+        serialize_turtle(graph, out, pretty=True, stable=True)
+        text = out.getvalue()
+        assert isomorphic(graph, turtle_parser.parse(text))
+        assert "<urn:members>\n        [ <urn:name>" in text
+        outputs.append(text)
+    assert outputs[0] == outputs[1]

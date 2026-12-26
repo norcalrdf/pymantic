@@ -17,6 +17,8 @@ All notable changes to pymantic are recorded here. The format follows
   keeps observations from different source graphs separate.
   `Coding.pairs_in_dataset()` finds codes from different systems that
   occur together in a FHIR coding list.
+- Run `pymantic` or `python -m pymantic` to convert and validate RDF,
+  extract JSON-LD, compare graphs and datasets, and write stable N-Quads.
 - The optional JSON-LD parser reads text, bytes, streams, decoded JSON and
   static HTML scripts. It uses jiter for decoding and converts expanded
   documents into Pymantic terms. Errors include source positions and JSON

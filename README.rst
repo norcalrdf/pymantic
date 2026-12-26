@@ -22,6 +22,21 @@ Quick Start
 
 
 
+Command line
+============
+
+Run ``pymantic --help`` or ``python -m pymantic --help`` for all commands.
+Read from a file or pipe RDF through stdin with an explicit input format.
+
+.. code-block:: sh
+
+    pymantic convert examples/foaf-bond.ttl --to ntriples | pymantic validate --from nt
+    pymantic extract page.html --schema-org > page.nq
+    pymantic canonicalize page.nq > sorted.nq
+    pymantic compare page.nq sorted.nq
+
+HTML extraction requires ``pymantic[html]``. Diagnostics go to stderr.
+
 Requirements
 ============
 

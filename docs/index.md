@@ -16,6 +16,50 @@ For JSON-LD, install the optional parser dependencies with
 install `python -m pip install 'pymantic[html]'` instead. It includes the
 JSON-LD parser and Selectolax.
 
+## Command line
+
+Run `pymantic --help` or `python -m pymantic --help` to list the commands.
+For example, convert Turtle to N-Triples and check the result in a pipeline.
+
+```sh
+pymantic convert input.ttl --to ntriples | pymantic validate --from nt
+pymantic validate input.jsonld
+pymantic extract page.html --schema-org > page.nq
+pymantic canonicalize page.nq > sorted.nq
+pymantic compare page.nq sorted.nq
+```
+
+Omit the input filename or use `-` to read stdin. Give `compare` two inputs.
+Use `--from` for stdin or to override the filename extension. It applies to
+both inputs of `compare`. Relative references use the file URL or, for stdin,
+the current directory. Pass `--base https://example.org/` to override it.
+
+| Format | Extensions | Output |
+| --- | --- | --- |
+| `turtle` | `.ttl` | Graph |
+| `ntriples` | `.nt` | Graph |
+| `nquads` | `.nq` | Dataset, except empty named graphs |
+| [`linetrig`](line-trig.md) | `.trig`, `.linetrig` | Dataset, including empty named graphs |
+| `jsonld` | `.jsonld`, `.json` | Input only |
+| `html`, `xhtml` | `.html`, `.htm`, `.xhtml` | Input only |
+
+`convert` and `extract` write N-Quads to stdout by default. Choose another
+format with `--to`. The CLI refuses conversions that would drop named graphs.
+`canonicalize` writes sorted N-Quads with Pymantic's
+[stable blank node labels](graph-comparison.md). These labels are specific
+to Pymantic and differ from W3C RDFC-1.0.
+
+`extract` reads JSON-LD scripts from HTML on stdin, a local HTML or XHTML
+file, or an HTTP(S) URL. Only give it trusted URLs. It follows redirects
+and JSON-LD alternate links. Remote context loading stays disabled.
+`--schema-org` uses the bundled Schema.org vocabulary and reports compatibility
+decisions on stderr. Both modes require valid JSON.
+
+`validate` checks whether the parser accepts its input. It does no vocabulary
+or shape validation. `compare` checks isomorphism, including named graphs.
+Both commands leave stdout empty. Exit status is 0 on success, 1 for different
+inputs and 2 for errors. Diagnostics go to stderr.
+
 ## Read and write a graph
 
 An RDF statement has a subject, a predicate and an object. Here the

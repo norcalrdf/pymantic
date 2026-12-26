@@ -2,13 +2,12 @@ Benchmarks
 ==========
 
 Tools for measuring ``pymantic.compare`` (canonical blank node labels and
-isomorphism) and the Turtle serializer on real and synthetic graphs. They are
-for development, not part of the package, and are not run by the test suite.
+isomorphism), JSON-LD parsing and Turtle serialization. These development
+tools are separate from the package. The JSON-LD benchmark has a smoke test.
 
 Run everything from the repository root, in an environment with pymantic
 installed (``pip install -e '.[testing]'``). To measure another source tree,
-put its ``src`` first on ``PYTHONPATH``; every tool prints which pymantic it
-imported.
+put its ``src`` first on ``PYTHONPATH``.
 
 Data
 ----
@@ -389,3 +388,34 @@ each term as a key and as a list entry. Retaining just the terms in a
 list left 514,087 additional tracked objects. Full collection took 204 ms
 in that state, so the timings cannot be subtracted to isolate index cost.
 After releasing the list, both runs ended 60 objects above baseline.
+
+JSON-LD parsing
+---------------
+
+Install the JSON-LD extra and PyLD in the same environment, then run
+``python benchmarks/jsonld.py --nodes 1000 --repeat 5``. The script checks
+dataset isomorphism before timing a generated document with an inline
+vocabulary. Each row reports median elapsed time and a separate run's peak
+Python allocations from tracemalloc. Native library allocations may be absent.
+The totals include JSON decoding. Pymantic builds a Dataset and PyLD returns
+its own RDF representation. The located-error row puts an invalid identifier
+after the last valid node to exercise source lookup.
+
+To compare with the previous public adapter, use a trusted checkout at
+``95f0815`` and run the following from the current checkout::
+
+    python benchmarks/jsonld.py --baseline ../pymantic-pr31 --nodes 1000 --runs 7 --repeat 11
+
+The command imports the previous adapter from that checkout. Both parsers
+use the same installed Pymantic primitives. The byte path includes the
+stdlib JSON decode required by the old adapter. The decoded path uses the
+same Python object for both. The previous adapter gets the official context
+as decoded data from an offline loader. Schema.org mode uses its packaged
+copy. The first Schema.org conversion in each interpreter is reported
+separately, excluding interpreter startup and imports. Warm trials alternate
+order. Times are medians of process medians. Ratios are the median and
+range of old time divided by native time, so larger than one means faster.
+Install ``pymantic[html]`` to include the five-script HTML extraction
+measurement. HTML has no corresponding entry point in the previous adapter.
+Set ``PYMANTIC_BASELINE`` to the trusted checkout path to include this
+comparison in the benchmark smoke tests.

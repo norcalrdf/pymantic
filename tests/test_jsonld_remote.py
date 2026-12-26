@@ -1,6 +1,7 @@
 """Run the W3C remote-document cases through a local HTTP origin."""
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
 import pytest
 import sys
 import threading
@@ -11,6 +12,8 @@ from tests.w3c.jsonld.manifests import SUITE, cases
 pytest.importorskip("jiter")
 
 from pymantic.parsers._jsonld.loading import requests_loader  # noqa: E402
+from pymantic.parsers._jsonld.source import JSONLDError  # noqa: E402
+from tests.w3c.jsonld.runner import comparable, prepare  # noqa: E402
 
 REMOTE = list(cases("remote-doc"))
 BASE = REMOTE[0].manifest_base
@@ -76,3 +79,18 @@ def remote_origin():
         finally:
             server.shutdown()
             thread.join()
+
+
+@pytest.mark.parametrize("case", REMOTE, ids=lambda c: c.id)
+def test_remote_document(case, remote_origin):
+    from pymantic.parsers._jsonld.expand import expand
+
+    if case.error_code:
+        with pytest.raises(JSONLDError) as raised:
+            expand(*prepare(case, remote_origin))
+        assert raised.value.code == case.error_code
+    else:
+        result = expand(*prepare(case, remote_origin))
+        assert comparable(result) == comparable(
+            json.loads(case.expected_path.read_bytes())
+        )

@@ -796,3 +796,22 @@ def test_a_shared_change_counter_stays_put_when_nothing_changes():
         other.remove_many([])
     other.detach()
     assert changes.version == version
+
+
+def test_triples_decode_in_insertion_order_and_check_version():
+    from pymantic.primitives import NamedNode, Triple
+
+    terms = list(map(NamedNode, ("urn:a", "urn:b", "urn:c")))
+    index = TripleIndex()
+    index.add(2, 1, 0)
+    index.add(0, 1, 2)
+    rows = list(index.triples(terms, Triple))
+    assert rows == [Triple(*reversed(terms)), Triple(*terms)]
+    assert all(isinstance(row, Triple) for row in rows)
+    read = index.triples(terms, Triple)
+    index.remove(2, 1, 0)
+    with pytest.raises(RuntimeError, match="changed"):
+        next(read)
+    index.detach()
+    with pytest.raises(RuntimeError, match="detached"):
+        index.triples(terms, Triple)

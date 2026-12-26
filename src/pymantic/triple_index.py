@@ -479,12 +479,30 @@ class TripleIndex:
     def _walk_keys(self):
         return self._keys_from(self._version)
 
-    def _keys_from(self, version):
+    def triples(self, terms, triple_type):
+        """Decode keys directly into term triples in insertion order."""
+        if self._detached:
+            raise RuntimeError(_DETACHED)
+        return self._keys_from(self._version, terms, triple_type)
+
+    def _keys_from(self, version, terms=None, triple_type=None):
+        new = tuple.__new__
         try:
             for key in self._keys:
                 if self._version != version:
                     raise _changed(self)
-                yield (key >> 64, (key >> 32) & _MASK32, key & _MASK32)
+                if terms is None:
+                    yield (key >> 64, (key >> 32) & _MASK32, key & _MASK32)
+                else:
+                    # Avoid a second generator and an id tuple per result.
+                    yield new(
+                        triple_type,
+                        (
+                            terms[key >> 64],
+                            terms[(key >> 32) & _MASK32],
+                            terms[key & _MASK32],
+                        ),
+                    )
         except RuntimeError:
             # The dict's own "changed size during iteration", when another
             # thread changes it between checks: every change bumps the

@@ -545,6 +545,21 @@ def _predicate_object_terms(terms, ids):
         yield terms[p], terms[o]
 
 
+class _StoreState:
+    """Keep the lock and dataset size shared by every handle to a store."""
+
+    __slots__ = ("lock", "quad_count")
+
+    def __init__(self, quad_count=0):
+        self.lock = threading.Lock()
+        self.quad_count = quad_count
+
+    def __reduce__(self):
+        # Pickle and deepcopy memoize this object, so all views of the
+        # restored store get the same fresh lock.
+        return type(self), (self.quad_count,)
+
+
 class Graph:
     """Hold a set of one or more `Triple`.
 
@@ -556,6 +571,9 @@ class Graph:
 
     Each call is atomic with respect to other threads: a lock is held while
     a change is made and while a read starts, never while a read yields.
+
+    A shallow copy shares edits. Use deepcopy for an independent graph.
+    Keep the graph unchanged while deep-copying or pickling it.
     """
 
     # A read turns ids into terms without the lock, through the
@@ -582,8 +600,12 @@ class Graph:
         # Guards the dictionary and the index. Whoever owns the dictionary
         # owns the lock: a dataset's views share the dataset's. No method
         # takes it while holding it, so it need not be reentrant.
-        self._lock = threading.Lock()
+        self._state = _StoreState()
         self._actions = set()
+
+    @property
+    def _lock(self):
+        return self._state.lock
 
     @classmethod
     def _view(cls, uri, dictionary, index, owner):
@@ -596,7 +618,7 @@ class Graph:
         graph._dictionary = dictionary
         graph._index = index
         graph._owner = owner
-        graph._lock = owner._lock
+        graph._state = owner._state
         graph._actions = set()
         return graph
 
@@ -662,6 +684,8 @@ class Graph:
         graph first saw its terms; an unbound pattern yields in insertion
         order.
         """
+        if subject is None and predicate is None and object is None:
+            return iter(self)
         with self._lock:
             pattern = _pattern_ids(self._dictionary, subject, predicate, object)
             if pattern is None:
@@ -710,6 +734,9 @@ class Graph:
         read ends with RuntimeError when its graph changes, and addAll
         raises that after adding what it had read. Re-adding a graph's own
         triples changes nothing, so ``graph.addAll(graph)`` works.
+
+        If a rule reads this graph to infer new triples, collect the pass
+        before adding it with ``graph.addAll(tuple(infer(graph)))``.
         """
         # Checked even for an empty source, which never reaches the index.
         with self._lock:
@@ -768,9 +795,7 @@ class Graph:
 
     def __iter__(self):
         with self._lock:
-            terms = self._dictionary.terms
-            ids = iter(self._index)
-        return _triples(terms, ids)
+            return self._index.triples(self._dictionary.terms, Triple)
 
     def toArray(self):
         """Return the triples in this graph as a frozenset."""
@@ -951,10 +976,14 @@ class Dataset:
 
     Each call is atomic with respect to other threads, as for `Graph`; the
     dataset and its views share one lock.
+
+    A shallow copy shares edits, including changes through graph views.
+    Use deepcopy for an independent dataset. Keep the dataset unchanged
+    while deep-copying or pickling it.
     """
 
     def __init__(self):
-        self._lock = threading.Lock()
+        self._state = _StoreState()
         self._dictionary = TermDictionary()
         # Moved before every change to any graph, through the dataset or
         # a view: every graph's index shares it and moves it before each
@@ -967,10 +996,20 @@ class Dataset:
         # thread may, never sees it as no change.
         self._changes = ChangeCounter()
         self._graphs = {None: TripleIndex(self._changes)}
-        # The quads in every graph, kept as they are added and removed so
-        # that the compaction check after each remove costs no sum over
-        # what may be thousands of graphs.
-        self._quad_count = 0
+
+    @property
+    def _lock(self):
+        return self._state.lock
+
+    @property
+    def _quad_count(self):
+        # Share the running total so compaction after a remove never
+        # needs to sum the sizes of thousands of named graphs.
+        return self._state.quad_count
+
+    @_quad_count.setter
+    def _quad_count(self, value):
+        self._state.quad_count = value
 
     def add(self, quad):
         if not isinstance(quad, tuple) or len(quad) != 4:
@@ -1124,6 +1163,7 @@ class Dataset:
         As with `Graph.addAll`, the quads are added in batches, each in one
         hold of the lock, and the source is read between batches; it must
         not be a read of this dataset that the added quads change.
+        Collect inferred quads first with ``dataset.addAll(tuple(infer(dataset)))``.
         """
         _add_in_batches(dataset_or_quads, self._lock, self._add_batch)
         return self

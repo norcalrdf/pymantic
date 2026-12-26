@@ -1,0 +1,173 @@
+"""Exercise Resource navigation through a generated museum catalogue."""
+
+import pytest
+
+from pymantic.primitives import (
+    RDF,
+    BlankNode,
+    Dataset,
+    Graph,
+    Literal,
+    Prefix,
+    Triple,
+)
+from pymantic.rdf import List, MetaResource, Resource, register_class
+
+M = Prefix("https://museum.example/")
+
+
+class Exhibit(Resource):
+    prefixes = {"m": M}
+    scalars = ("m:title", "m:year", "m:room", "m:route")
+
+
+class Painting(Exhibit):
+    pass
+
+
+class Gallery(Exhibit):
+    pass
+
+
+@pytest.fixture(autouse=True)
+def catalogue_types():
+    previous = MetaResource._classes.copy()
+    try:
+        register_class("m:Painting")(Painting)
+        register_class("m:Gallery")(Gallery)
+        yield
+    finally:
+        MetaResource._classes.clear()
+        MetaResource._classes.update(previous)
+
+
+@pytest.fixture(params=["standalone", "default", "named"])
+def graph(request):
+    if request.param == "standalone":
+        return Graph()
+    dataset = Dataset()
+    dataset.add_graph(Graph(M("catalogue")))
+    default, named = dataset.graphs
+    selected, other = (
+        (default, named) if request.param == "default" else (named, default)
+    )
+    other.add(Triple(M("hall"), M("title"), Literal("Other gallery", "en")))
+    return selected
+
+
+def test_scalar_fallback_after_edits(graph):
+    hall = Gallery.new(graph, M("hall"))
+    title = M("title")
+    plain = Literal("Water")
+    french = Literal("Eau", "fr")
+    english = Literal("Water studies", "en")
+    assert hall["m:title"] is None
+    assert "m:title" not in hall
+    for value in (plain, french, english):
+        graph.add(Triple(hall.subject, title, value))
+    assert hall["m:title"] == english
+    assert hall["m:title", "fr"] == french
+    assert set(hall["m:title", None]) == {plain, english, french}
+    del hall["m:title", "en"]
+    assert hall["m:title"] == plain
+    assert hall["m:title", "en"] is None
+    hall["m:year"] = 1901
+    assert hall["m:year"] == Literal(1901)
+    hall["m:room"] = M("annex")
+    assert hall["m:room"].subject == M("annex")
+
+
+def test_typed_links_reverse_navigation_and_projection(graph):
+    hall = Gallery.new(graph, M("hall"))
+    annex = Gallery.new(graph, M("annex"))
+    hall["m:contains"] = annex
+    expected = {}
+    for i in range(64):
+        painting = Painting.new(graph, M(f"work/{i}"))
+        graph.add(Triple(hall.subject, M("contains"), painting.subject))
+        painting["m:title"] = Literal(f"Painting {i}", "en")
+        painting["m:year"] = 1900 + i
+        graph.add(Triple(painting.subject, M("tag"), Literal("oil")))
+        graph.add(Triple(painting.subject, M("tag"), Literal("canvas")))
+        expected[painting.subject] = (f"Painting {i}", 1900 + i, {"oil", "canvas"})
+
+    selected = hall.objects_by_type(M("contains"), Painting)
+    works = [Resource.classify(graph, subject) for subject in selected]
+    assert all(isinstance(work, Painting) for work in works)
+    assert set(works) == Painting.in_graph(graph) == set(hall["m:contains", Painting])
+    assert set(hall["m:contains"]) == set(works) | {annex}
+    for work in works:
+        (parent,) = work.object_of("m:contains")
+        assert isinstance(parent, Gallery)
+        assert parent == hall
+        assert list(work.object_of()) == [(hall, M("contains"))]
+    assert {
+        work.subject: (
+            work["m:title"].value,
+            int(work["m:year"].value),
+            {tag.value for tag in work["m:tag"]},
+        )
+        for work in works
+    } == expected
+    graph.remove(Triple(works[0].subject, RDF("type"), M("Painting")))
+    assert set(hall["m:contains", Painting]) == set(works[1:])
+
+
+def test_ordered_route_with_repeated_stops(graph):
+    hall = Gallery.new(graph, M("hall"))
+    stops = [Painting.new(graph, M(f"work/{i}")) for i in range(16)]
+    route = stops[::2] + stops[1::2] + stops[:1]
+    tail = RDF("nil")
+    for stop in reversed(route):
+        cell = BlankNode()
+        graph.add(Triple(cell, RDF("first"), stop.subject))
+        graph.add(Triple(cell, RDF("rest"), tail))
+        tail = cell
+    graph.add(Triple(hall.subject, M("route"), tail))
+    for _ in range(2):
+        visited = list(hall["m:route"].as_(List))
+        assert visited == route
+        assert all(isinstance(work, Painting) for work in visited)
+
+
+def inverse_links(graph):
+    for link in graph.match(predicate=M("contains")):
+        yield Triple(link.object, M("displayedIn"), link.subject)
+
+
+@pytest.mark.parametrize("collect", [list, tuple])
+def test_collect_inverse_links_before_adding_them_across_batches(graph, collect):
+    hall = Gallery.new(graph, M("hall"))
+    works = [M(f"work/{i}") for i in range(2500)]
+    graph.addAll(Triple(hall.subject, M("contains"), work) for work in works)
+    with pytest.raises(RuntimeError, match="changed during iteration"):
+        graph.addAll(inverse_links(graph))
+    assert 0 < len(list(graph.match(predicate=M("displayedIn")))) < len(works)
+    graph.addAll(collect(inverse_links(graph)))
+    assert set(graph.subjects(M("displayedIn"), hall.subject)) == set(works)
+    assert len(graph) == 1 + 2 * len(works)
+
+
+def test_inherited_location_advances_one_level_per_pass(graph):
+    building = Gallery.new(graph, M("building"))
+    hall = Gallery.new(graph, M("hall"))
+    alcove = Gallery.new(graph, M("alcove"))
+    building["m:room"] = M("west")
+    building["m:contains"] = hall
+    hall["m:contains"] = alcove
+
+    def inherited_locations():
+        for parent in Gallery.in_graph(graph):
+            room = parent["m:room"]
+            if room is None:
+                continue
+            for child in parent["m:contains"]:
+                if child["m:room"] is None:
+                    yield Triple(child.subject, M("room"), room.subject)
+
+    graph.addAll(list(inherited_locations()))
+    assert hall["m:room"].subject == M("west")
+    assert alcove["m:room"] is None
+    graph.addAll(list(inherited_locations()))
+    assert alcove["m:room"].subject == M("west")
+    assert list(inherited_locations()) == []

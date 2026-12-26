@@ -1233,6 +1233,7 @@ def test_add_all_keeps_the_triples_before_a_bad_one():
 
 GAP_READERS = {
     "iter": lambda g, a, b, c: iter(g),
+    "unbound match": lambda g, a, b, c: g.match(),
     "match": lambda g, a, b, c: g.match(a),
     "mapped_triples": lambda g, a, b, c: (
         tuple(m[1] for m in t) for t in g.mapped_triples(mark)
@@ -1262,13 +1263,11 @@ CHECKED_AFTER_TERMS = {
 
 
 @pytest.mark.parametrize("read", GAP_READERS)
-def test_a_change_between_the_index_and_the_terms_never_misnames(monkeypatch, read):
+def test_a_change_between_the_index_and_the_terms_never_misnames(read):
     # Another thread's remove, compaction and reuse of the freed ids can
     # run after the index hands a read its checked ids and before the read
     # turns them into terms. The read must name the triple it read, or
     # raise.
-    from pymantic.triple_index import TripleIndex
-
     a, b, c = (NamedNode(f"http://e/gap-{x}") for x in "abc")
     new = Triple(*(NamedNode(f"http://e/new-{x}") for x in "def"))
     target = Dataset() if read.startswith(("dataset", "mapped_quads")) else Graph()
@@ -1283,24 +1282,25 @@ def test_a_change_between_the_index_and_the_terms_never_misnames(monkeypatch, re
         graph.add(new)
         assert {graph._dictionary.lookup(t) for t in new} == {0, 1, 2}
 
-    def with_gap(method):
-        def read_with_gap(self, *args):
-            for ids in method(self, *args):
-                if not done:
-                    done.append(True)
-                    change()
-                yield ids
+    class ChangeOnLookup(list):
+        armed = False
 
-        return read_with_gap
+        def __getitem__(self, key):
+            if self.armed:
+                self.armed = False
+                change()
+            return super().__getitem__(key)
 
-    done = []
-    monkeypatch.setattr(TripleIndex, "match", with_gap(TripleIndex.match))
-    monkeypatch.setattr(TripleIndex, "__iter__", with_gap(TripleIndex.__iter__))
+    terms = ChangeOnLookup(graph._dictionary.terms)
+    graph._dictionary.terms = terms
     found = GAP_READERS[read](target, a, b, c)
+    # Wait for setup to release the lock before triggering the writer.
+    terms.armed = True
     if read not in CHECKED_AFTER_TERMS:
         assert next(found) == (a, b, c)
     with pytest.raises(RuntimeError, match="changed during iteration"):
         next(found)
+    assert not terms.armed
 
 
 class SourceError(Exception):

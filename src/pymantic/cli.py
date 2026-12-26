@@ -1,7 +1,8 @@
 """Read, check and convert RDF documents from the command line."""
 
 import argparse
-from lark.exceptions import LarkError, VisitError
+from fileinput import FileInput
+from lark.exceptions import LarkError, UnexpectedInput, VisitError
 from pathlib import Path
 import sys
 
@@ -123,6 +124,28 @@ def _jsonld(source, syntax, data, base, schema_org):
     return result
 
 
+def _read_lines(source, syntax):
+    name = "<stdin>" if source == "-" else source
+    with FileInput(files=(source,), encoding="utf-8") as lines:
+        try:
+            if syntax == "nquads":
+                return nquads_parser.parse(lines)
+            dataset = Dataset()
+            ntriples_parser.parse(lines, graph=dataset.graphs[0])
+            return dataset
+        except UnexpectedInput as exc:
+            # Each call to Lark starts at line one in the stream parser.
+            exc.line = lines.filelineno()
+            raise ValueError(f"{name}: {exc}") from exc
+        except UnicodeDecodeError as exc:
+            # Text streams decode a block before returning its first line.
+            prefix = exc.object[: exc.start].replace(b"\r\n", b"\n")
+            line = lines.filelineno() + 1 + prefix.count(b"\n") + prefix.count(b"\r")
+            raise ValueError(f"{name}: line {line}: {exc}") from exc
+        except ValueError as exc:
+            raise ValueError(f"{name}: line {lines.filelineno()}: {exc}") from exc
+
+
 def _read(source, args):
     if args.command == "extract" and source.startswith(("http://", "https://")):
         return _jsonld(source, "url", None, args.base, args.schema_org)
@@ -134,6 +157,8 @@ def _read(source, args):
         syntax = args.syntax or syntax
     if syntax not in INPUTS:
         raise ValueError(f"{source}: specify the input format with --from")
+    if syntax in ("ntriples", "nquads"):
+        return _read_lines(source, syntax)
     if source == "-":
         data = sys.stdin.buffer.read()
         source = "<stdin>"
@@ -144,15 +169,10 @@ def _read(source, args):
     if syntax in ("jsonld", "html", "xhtml"):
         return _jsonld(source, syntax, data, base, args.schema_org)
     try:
-        dataset = Dataset()
-        if syntax == "turtle":
-            turtle_parser.parse(data, graph=dataset.graphs[0], base=base)
-        elif syntax == "ntriples":
-            ntriples_parser.parse_string(data, graph=dataset.graphs[0])
-        elif syntax == "nquads":
-            return nquads_parser.parse_string(data)
-        else:
+        if syntax == "linetrig":
             return linetrig_parser.parse_string(data)
+        dataset = Dataset()
+        turtle_parser.parse(data, graph=dataset.graphs[0], base=base)
         return dataset
     except VisitError as exc:
         token = next(exc.obj.scan_values(lambda value: hasattr(value, "line")), None)

@@ -203,3 +203,20 @@ def test_version(capsys):
         main(["--version"])
     assert exit_info.value.code == 0
     assert capsys.readouterr() == (f"pymantic {version}\n", "")
+
+
+@pytest.mark.parametrize("extension", ["nt", "nq"])
+def test_line_parser_reports_semantic_error(tmp_path, capsys, extension):
+    source = tmp_path / ("data." + extension)
+    source.write_text(TRIPLE + '# comment\n<relative> <urn:p> "bad" .', encoding="utf8")
+    assert main(["convert", str(source)]) == 2
+    out, err = capsys.readouterr()
+    assert not out and f"{source}: line 3" in err and "must be absolute" in err
+
+
+def test_invalid_utf8_in_line_input(tmp_path, capsys):
+    path = tmp_path / "bad.nq"
+    path.write_bytes(TRIPLE.encode() + b"\xff")
+    assert main(["validate", str(path)]) == 2
+    out, err = capsys.readouterr()
+    assert not out and f"{path}: line 2" in err and "utf-8" in err

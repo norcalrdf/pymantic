@@ -64,7 +64,12 @@ def schemaorg_subset(count):
     """The first ``count`` named shapes of the schema.org SHACL shapes, with
     every blank node reachable from them."""
     full = schemaorg_shapes()
-    subjects = [s for s in full.subjects() if isinstance(s, NamedNode)][:count]
+    return subset(full, count)
+
+
+def subset(full, count):
+    """Select identical roots even when the indexes enumerate subjects differently."""
+    subjects = sorted(s for s in full.subjects() if isinstance(s, NamedNode))[:count]
     graph, todo, seen = Graph(), list(subjects), set()
     while todo:
         subject = todo.pop()

@@ -6,6 +6,7 @@ from pymantic.primitives import (
     RDF_LANGSTRING,
     XSD_STRING,
     BlankNode,
+    Graph,
     Literal,
     NamedNode,
     Prefix,
@@ -140,17 +141,13 @@ class Resource(metaclass=MetaResource):
 
     def erase(self):
         """Erase all triples for this resource from the graph."""
-        for triple in list(self.graph.match(self.subject, None, None)):
-            self.graph.remove(triple)
+        self.graph.removeMatches(subject=self.subject)
 
     def is_a(self):
         """Test whether this resource's subject has all of its RDF classes applied."""
-        if hasattr(self, "rdf_classes"):
-            for rdf_class in self.rdf_classes:
-                if not any(
-                    self.graph.match(self.subject, self.resolve("rdf:type"), rdf_class)
-                ):
-                    return False
+        for rdf_class in self.rdf_classes:
+            if (self.subject, self.resolve("rdf:type"), rdf_class) not in self.graph:
+                return False
         return True
 
     @classmethod
@@ -185,11 +182,11 @@ class Resource(metaclass=MetaResource):
         RDF 1.1 Concepts 3.3 gives every literal written without one.
         """
         return [
-            t.object
-            for t in self.graph.match(self.subject, predicate, None)
-            if isinstance(t.object, Literal)
-            and t.object.language is None
-            and t.object.datatype == XSD_STRING
+            obj
+            for obj in self.graph.objects(self.subject, predicate)
+            if isinstance(obj, Literal)
+            and obj.language is None
+            and obj.datatype == XSD_STRING
         ]
 
     def objects_by_lang(self, predicate, lang=None):
@@ -201,17 +198,17 @@ class Resource(metaclass=MetaResource):
         """
         if lang:
             return [
-                t.object
-                for t in self.graph.match(self.subject, predicate, None)
-                if hasattr(t.object, "language") and lang_match(lang, t.object.language)
+                obj
+                for obj in self.graph.objects(self.subject, predicate)
+                if hasattr(obj, "language") and lang_match(lang, obj.language)
             ]
         elif lang == "":
             return self.bare_literals(predicate)
         else:
             return [
-                t.object
-                for t in self.graph.match(self.subject, predicate, None)
-                if hasattr(t.object, "language") and t.object.language is not None
+                obj
+                for obj in self.graph.objects(self.subject, predicate)
+                if getattr(obj, "language", None) is not None
             ]
 
     def objects_by_datatype(self, predicate, datatype=None):
@@ -226,18 +223,17 @@ class Resource(metaclass=MetaResource):
         """
         if datatype:
             return [
-                t.object
-                for t in self.graph.match(self.subject, predicate, None)
-                if isinstance(t.object, Literal) and t.object.datatype == datatype
+                obj
+                for obj in self.graph.objects(self.subject, predicate)
+                if isinstance(obj, Literal) and obj.datatype == datatype
             ]
         elif datatype == "":
             return self.bare_literals(predicate)
         else:
             return [
-                t.object
-                for t in self.graph.match(self.subject, predicate, None)
-                if isinstance(t.object, Literal)
-                and t.object.datatype not in IMPLIED_DATATYPES
+                obj
+                for obj in self.graph.objects(self.subject, predicate)
+                if isinstance(obj, Literal) and obj.datatype not in IMPLIED_DATATYPES
             ]
 
     def objects_by_type(self, predicate, resource_class=None):
@@ -248,8 +244,7 @@ class Resource(metaclass=MetaResource):
         every IRI and blank node object is returned.
         """
         selected_objects = []
-        for t in self.graph.match(self.subject, predicate, None):
-            obj = t.object
+        for obj in self.graph.objects(self.subject, predicate):
             if isinstance(obj, BlankNode) or isinstance(obj, NamedNode):
                 if resource_class is None or isinstance(
                     self.classify(self.graph, obj), resource_class
@@ -259,7 +254,7 @@ class Resource(metaclass=MetaResource):
 
     def objects(self, predicate):
         """Return all objects of a predicate."""
-        return [t.object for t in self.graph.match(self.subject, predicate, None)]
+        return list(self.graph.objects(self.subject, predicate))
 
     def object_of(self, predicate=None):
         """Yield the subjects that have this resource as an object of predicate.
@@ -269,12 +264,20 @@ class Resource(metaclass=MetaResource):
         resource.
         """
         if predicate is None:
-            for triple in self.graph.match(None, None, self.subject):
-                yield (self.classify(self.graph, triple.subject), triple.predicate)
+            if type(self.graph) is Graph:
+                pairs = self.graph._subject_predicates(self.subject)
+            else:
+                # A custom graph may filter or reorder its matches.
+                pairs = (
+                    (t.subject, t.predicate)
+                    for t in self.graph.match(None, None, self.subject)
+                )
+            for subject, prop in pairs:
+                yield self.classify(self.graph, subject), prop
         else:
             predicate = self.resolve(predicate)
-            for triple in self.graph.match(None, predicate, self.subject):
-                yield self.classify(self.graph, triple.subject)
+            for subject in self.graph.subjects(predicate, self.subject):
+                yield self.classify(self.graph, subject)
 
     def __getitem__(self, key):
         """Fetch the objects of a predicate of this subject, dictionary-style.
@@ -388,36 +391,29 @@ class Resource(metaclass=MetaResource):
         return False
 
     def __iter__(self):
-        for s, p, o in self.graph.match(self.subject, None, None):
-            yield p, o
+        yield from self.graph.predicate_objects(self.subject)
 
     @classmethod
     def in_graph(cls, graph):
         """Iterate through all instances of this Resource in the graph."""
-        subjects = set()
-        for rdf_class in cls.rdf_classes:
+        if not cls.rdf_classes:
+            return set()
+        predicate = cls.resolve("rdf:type")
+        classes = iter(cls.rdf_classes)
+        subjects = set(graph.subjects(predicate, next(classes)))
+        for rdf_class in classes:
             if not subjects:
-                subjects.update(
-                    [
-                        t.subject
-                        for t in graph.match(None, cls.resolve("rdf:type"), rdf_class)
-                    ]
-                )
-            else:
-                subjects.intersection_update(
-                    [
-                        t.subject
-                        for t in graph.match(None, cls.resolve("rdf:type"), rdf_class)
-                    ]
-                )
-        return set(cls(graph, subject) for subject in subjects)
+                break
+            subjects.intersection_update(graph.subjects(predicate, rdf_class))
+        return {cls(graph, subject) for subject in subjects}
 
     def __repr__(self):
         return "<%r: %s>" % (type(self), self.subject)
 
     def __str__(self):
-        if self["rdfs:label"]:
-            return self["rdfs:label"].value
+        label = self["rdfs:label"]
+        if label:
+            return label.value
         else:
             return str(self.subject)
 
@@ -432,13 +428,7 @@ class Resource(metaclass=MetaResource):
             return None
         if isinstance(obj, Literal):
             return obj
-        if any(graph.match(obj, cls.resolve("rdf:type"), None)):
-            # retrieve_resource(graph, obj)
-            if not any(graph.match(obj, cls.resolve("rdf:type"), None)):
-                return Resource(graph, obj)
-        types = frozenset(
-            [t.object for t in graph.match(obj, cls.resolve("rdf:type"), None)]
-        )
+        types = frozenset(graph.objects(obj, cls.resolve("rdf:type")))
         python_classes = tuple(
             cls._meta_resource._classes[t]
             for t in types
@@ -490,6 +480,26 @@ class Resource(metaclass=MetaResource):
         else:
             return datatype
 
+    def _scalar_objects(self, predicate, lang):
+        """Select the first nonempty fallback group in one pass.
+
+        Keep all ties so scalar reads can reject ambiguity and deletion
+        can remove every value in the selected group.
+        """
+        preferred, resources, typed, plain = [], [], [], []
+        for obj in self.graph.objects(self.subject, predicate):
+            if isinstance(obj, Literal):
+                if obj.language is not None:
+                    if lang_match(lang, obj.language):
+                        preferred.append(obj)
+                elif obj.datatype == XSD_STRING:
+                    plain.append(obj)
+                else:
+                    typed.append(obj)
+            elif isinstance(obj, (NamedNode, BlankNode)):
+                resources.append(obj)
+        return preferred or resources or typed or plain
+
     def _objects_for_key(self, key):
         """Find the objects a key selects for dictionary-style access.
 
@@ -497,17 +507,12 @@ class Resource(metaclass=MetaResource):
         everything but __setitem__.
         """
         predicate, lang, datatype, rdf_class = self._interpret_key(key)
-        # log.debug("predicate: %r lang: %r datatype: %r rdf_class: %r", predicate, lang, datatype, rdf_class)
         if lang is None and datatype is None and rdf_class is None:
             objects = self.objects(predicate)
+        elif lang and not isinstance(key, tuple) and predicate in self.scalars:
+            objects = self._scalar_objects(predicate, lang)
         elif lang:
             objects = self.objects_by_lang(predicate, lang)
-            if not isinstance(key, tuple) and predicate in self.scalars and not objects:
-                objects += self.objects_by_type(predicate)
-                if not objects:
-                    objects += self.objects_by_datatype(predicate)
-                if not objects:
-                    objects += self.bare_literals(predicate)
             if predicate not in self.scalars:
                 objects += self.objects_by_type(predicate)
         elif datatype:
@@ -579,8 +584,9 @@ class Resource(metaclass=MetaResource):
             target_subject, BlankNode
         ):
             target_subject = NamedNode(target_subject)
-        for t in self.graph.match(self.subject, None, None):
-            self.graph.add((target_subject, t.predicate, t.object))
+        # Collected first: changing the graph ends an open match.
+        pairs = list(self.graph.predicate_objects(self.subject))
+        self.graph.addAll((target_subject, p, o) for p, o in pairs)
         return self.classify(self.graph, target_subject)
 
     def as_(self, target_class):
@@ -608,7 +614,7 @@ class List(Resource):
     @classmethod
     def is_list(cls, node, graph):
         """Determine if a given node is plausibly the subject of a list element."""
-        return bool(list(graph.match(subject=node, predicate=cls.resolve("rdf:rest"))))
+        return next(graph.objects(node, cls.resolve("rdf:rest")), None) is not None
 
 
 def literalize(graph, value, lang, datatype):

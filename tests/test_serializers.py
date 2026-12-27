@@ -2460,3 +2460,22 @@ def test_turtle_written_through_lookups_equals_written_through_match():
                 name,
                 stable,
             )
+
+
+def test_plain_statement_lines_preserve_order_and_escaping(primitives):
+    from pymantic.serializers import _nt_line, serialize_nquads
+
+    s, p = NamedNode("urn:s"), NamedNode("urn:p")
+    name = primitives.BlankNode()
+    obj = primitives.Literal('line\n"quoted"', "en")
+    graph = Graph().add(Triple(s, p, obj)).add(Triple(name, p, s))
+    dataset = primitives.Dataset()
+    dataset.add_graph(graph, named=name)
+    dataset.add(primitives.Quad(s, p, obj, None))
+    for source, write in ((graph, serialize_ntriples), (dataset, serialize_nquads)):
+        expected = "".join(map(str, source))
+        assert "".join(_nt_line(*row) for row in source._term_rows()) == expected
+        for items in (source, iter(source)):
+            output = StringIO()
+            write(items, output)
+            assert output.getvalue() == expected

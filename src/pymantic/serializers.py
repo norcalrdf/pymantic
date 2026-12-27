@@ -82,6 +82,26 @@ def stable_lines(graph_or_dataset):
     return sorted(lines)
 
 
+def _nt_line(subject, predicate, object, graph=None):
+    """Write a default-graph quad in the same form as a triple."""
+    suffix = "" if graph is None else f" {graph.toNT()}"
+    return f"{subject.toNT()} {predicate.toNT()} {object.toNT()}{suffix} .\n"
+
+
+def _write_lines(source, f, stable):
+    from pymantic.primitives import Dataset, Graph
+
+    if stable:
+        f.writelines(stable_lines(source))
+    elif type(source) in (Graph, Dataset):
+        for row in source._term_rows():
+            f.write(_nt_line(*row))
+    else:
+        # Respect custom iteration and stringification for other sources.
+        for statement in source:
+            f.write(str(statement))
+
+
 def serialize_ntriples(graph, f, stable=False):
     """Serialize a graph to f as N-Triples, in graph order.
 
@@ -90,11 +110,7 @@ def serialize_ntriples(graph, f, stable=False):
     raises :class:`pymantic.compare.Undecidable` for a graph whose blank
     nodes cannot be told apart within the work budget.
     """
-    if stable:
-        f.writelines(stable_lines(graph))
-        return
-    for triple in graph:
-        f.write(str(triple))
+    _write_lines(graph, f, stable)
 
 
 def serialize_nquads(dataset, f, stable=False):
@@ -102,11 +118,7 @@ def serialize_nquads(dataset, f, stable=False):
 
     ``stable`` works as for :func:`serialize_ntriples`.
     """
-    if stable:
-        f.writelines(stable_lines(dataset))
-        return
-    for quad in dataset:
-        f.write(str(quad))
+    _write_lines(dataset, f, stable)
 
 
 def serialize_linetrig(dataset, f):
@@ -116,6 +128,8 @@ def serialize_linetrig(dataset, f):
     :doc:`/line-trig`. The output has default graph triples first, then each
     named graph's triples, then ``G { }`` for each empty named graph.
     """
+    from pymantic.primitives import Graph
+
     empty = []
     # Dataset.graphs lists the default graph first.
     for graph in dataset.graphs:
@@ -126,8 +140,9 @@ def serialize_linetrig(dataset, f):
             continue
         else:
             start, end = graph.uri.toNT() + " { ", " . }\n"
-        for triple in graph:
-            f.write(start + " ".join(term.toNT() for term in triple) + end)
+        rows = graph._term_rows() if type(graph) is Graph else graph
+        for s, p, o in rows:
+            f.write(f"{start}{s.toNT()} {p.toNT()} {o.toNT()}{end}")
     for name in empty:
         f.write(name.toNT() + " { }\n")
 

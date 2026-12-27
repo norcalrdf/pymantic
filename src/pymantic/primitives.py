@@ -26,7 +26,12 @@ import itertools
 from operator import itemgetter
 import threading
 
-from pymantic.serializers import iri_escape, nt_escape, validate_language
+from pymantic.serializers import (
+    _nt_line,
+    iri_escape,
+    nt_escape,
+    validate_language,
+)
 from pymantic.term_dictionary import TermDictionary
 from pymantic.triple_index import ChangeCounter, TripleIndex
 import pymantic.uri_schemes as uri_schemes
@@ -216,7 +221,7 @@ class Triple(tuple):
     object = property(itemgetter(2))
 
     def __str__(self):
-        return f"{self.subject.toNT()} {self.predicate.toNT()} {self.object.toNT()} .\n"
+        return _nt_line(*self)
 
     def toString(self):
         return str(self)
@@ -270,12 +275,7 @@ class Quad(tuple):
     graph = property(itemgetter(3))
 
     def __str__(self):
-        # A quad in the default graph (graph=None) is written as a triple.
-        graph = "" if self.graph is None else f" {self.graph.toNT()}"
-        return (
-            f"{self.subject.toNT()} {self.predicate.toNT()} "
-            f"{self.object.toNT()}{graph} .\n"
-        )
+        return _nt_line(*self)
 
 
 def q_as_t(quad):

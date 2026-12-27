@@ -6,6 +6,7 @@ from pymantic.primitives import (
     RDF_LANGSTRING,
     XSD_STRING,
     BlankNode,
+    Graph,
     Literal,
     NamedNode,
     Prefix,
@@ -263,8 +264,16 @@ class Resource(metaclass=MetaResource):
         resource.
         """
         if predicate is None:
-            for triple in self.graph.match(None, None, self.subject):
-                yield (self.classify(self.graph, triple.subject), triple.predicate)
+            if type(self.graph) is Graph:
+                pairs = self.graph._subject_predicates(self.subject)
+            else:
+                # A custom graph may filter or reorder its matches.
+                pairs = (
+                    (t.subject, t.predicate)
+                    for t in self.graph.match(None, None, self.subject)
+                )
+            for subject, prop in pairs:
+                yield self.classify(self.graph, subject), prop
         else:
             predicate = self.resolve(predicate)
             for subject in self.graph.subjects(predicate, self.subject):

@@ -545,6 +545,11 @@ def _predicate_object_terms(terms, ids):
         yield terms[p], terms[o]
 
 
+def _subject_predicate_terms(terms, ids):
+    for s, p, _ in ids:
+        yield terms[s], terms[p]
+
+
 class _StoreState:
     """Keep the lock and dataset size shared by every handle to a store."""
 
@@ -741,6 +746,8 @@ class Graph:
         # Checked even for an empty source, which never reaches the index.
         with self._lock:
             self._check_index()
+        if type(graph_or_triples) is Graph:
+            graph_or_triples = graph_or_triples._term_rows()
         _add_in_batches(graph_or_triples, self._lock, self._add_batch)
         return self
 
@@ -768,12 +775,7 @@ class Graph:
 
         The argument is the graph to concatenate with this one.
         """
-        new_graph = Graph()
-        for triple in graph:
-            new_graph.add(triple)
-        for triple in self:
-            new_graph.add(triple)
-        return new_graph
+        return Graph().addAll(graph).addAll(self)
 
     def __contains__(self, item):
         with self._lock:
@@ -794,8 +796,12 @@ class Graph:
             return len(self._index)
 
     def __iter__(self):
+        return self._term_rows(Triple)
+
+    def _term_rows(self, row_type=tuple):
+        """Read in insertion order, using plain tuples for internal consumers."""
         with self._lock:
-            return self._index.triples(self._dictionary.terms, Triple)
+            return self._index.triples(self._dictionary.terms, row_type)
 
     def toArray(self):
         """Return the triples in this graph as a frozenset."""
@@ -890,19 +896,23 @@ class Graph:
         This builds no `Triple`, so it is the fast path for reading all of one
         subject's properties.
         """
+        return self._matching_pairs(subject, None, _predicate_object_terms)
+
+    def _subject_predicates(self, object):
+        """Read incoming links in object-match order."""
+        return self._matching_pairs(None, object, _subject_predicate_terms)
+
+    def _matching_pairs(self, subject, object, pairs):
         with self._lock:
             self._check_index()
-            # Without this check a missing subject would read as a scan of
-            # the whole graph.
-            if subject is None:
+            if subject is None and object is None:
                 raise TypeError("predicate_objects needs a subject")
-            pattern = _pattern_ids(self._dictionary, subject, None, None)
+            pattern = _pattern_ids(self._dictionary, subject, None, object)
             if pattern is None:
-                self._check_index()
                 return iter(())
             terms = self._dictionary.terms
             ids = self._index.match(*pattern)
-        return _predicate_object_terms(terms, ids)
+        return pairs(terms, ids)
 
     def _matching_terms(self, column, subject, predicate, object):
         """Yield the term in position `column` of each matching triple.
@@ -1051,7 +1061,7 @@ class Dataset:
             raise ValueError("Graph must be named")
         # Read before taking the lock: `graph` may be a view of this
         # dataset, whose reads take the same lock.
-        triples = list(graph)
+        triples = list(graph._term_rows() if type(graph) is Graph else graph)
         with self._lock:
             intern = self._dictionary.intern
             # Interned before the graph is created, as in `add`.
@@ -1165,6 +1175,8 @@ class Dataset:
         not be a read of this dataset that the added quads change.
         Collect inferred quads first with ``dataset.addAll(tuple(infer(dataset)))``.
         """
+        if type(dataset_or_quads) is Dataset:
+            dataset_or_quads = dataset_or_quads._term_rows()
         _add_in_batches(dataset_or_quads, self._lock, self._add_batch)
         return self
 
@@ -1201,13 +1213,17 @@ class Dataset:
             return found is not None and found[1] in found[0]
 
     def __iter__(self):
+        return self._term_rows(Quad)
+
+    def _term_rows(self, row_type=tuple):
+        """Read in dataset order, using plain tuples for internal consumers."""
         with self._lock:
             terms = self._dictionary.terms
             parts = [(name, iter(index)) for name, index in self._indexes(None)]
             version = self._changes.version
-        return self._quads(terms, parts, version)
+        return self._quads(terms, parts, version, row_type)
 
-    def _quads(self, terms, parts, version):
+    def _quads(self, terms, parts, version, row_type=Quad):
         """Yield the quads of `parts`, pairs of a graph name and its index's ids.
 
         Unless `version` is None, raise once the dataset's version is no
@@ -1220,7 +1236,7 @@ class Dataset:
         changes = self._changes
         for name, ids in parts:
             for s, p, o in ids:
-                quad = _new_triple(Quad, (terms[s], terms[p], terms[o], name))
+                quad = _new_triple(row_type, (terms[s], terms[p], terms[o], name))
                 if version is not None and changes.version != version:
                     raise RuntimeError(_DATASET_CHANGED)
                 yield quad

@@ -89,8 +89,8 @@ class Coding(FhirElement):
         """
         for graph in dataset.graphs:
             groups = defaultdict(set)
-            for link in graph.match(predicate=FHIR("system")):
-                coding = cls(graph, link.subject)
+            for subject in graph.subjects(predicate=FHIR("system")):
+                coding = cls(graph, subject)
                 lists = list(coding._lists())
                 if not lists:
                     continue

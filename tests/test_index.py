@@ -1112,6 +1112,7 @@ OTHER_GRAPH_CHANGES = {
 
 DATASET_READERS = {
     "iter": iter,
+    "term rows": lambda ds: ds._term_rows(),
     "match": lambda ds: ds.match(),
     "match predicate": lambda ds: ds.match(predicate=P),
     "mapped_quads": lambda ds: ds.mapped_quads(mark),
@@ -1233,6 +1234,8 @@ def test_add_all_keeps_the_triples_before_a_bad_one():
 
 GAP_READERS = {
     "iter": lambda g, a, b, c: iter(g),
+    "term rows": lambda g, a, b, c: g._term_rows(),
+    "incoming": lambda g, a, b, c: ((s, p, c) for s, p in g._subject_predicates(c)),
     "unbound match": lambda g, a, b, c: g.match(),
     "match": lambda g, a, b, c: g.match(a),
     "mapped_triples": lambda g, a, b, c: (
@@ -1244,6 +1247,7 @@ GAP_READERS = {
     ),
     "subjects": lambda g, a, b, c: ((s, b, c) for s in g.subjects(b, c)),
     "dataset iter": lambda ds, a, b, c: (q[:3] for q in ds),
+    "dataset rows": lambda ds, a, b, c: (q[:3] for q in ds._term_rows()),
     "dataset match": lambda ds, a, b, c: (q[:3] for q in ds.match(a)),
     "mapped_quads": lambda ds, a, b, c: (
         tuple(m[1] for m in q[:3]) for q in ds.mapped_quads(mark)
@@ -1255,6 +1259,7 @@ GAP_READERS = {
 # change between the index's check and the terms ends them before they
 # yield.
 CHECKED_AFTER_TERMS = {
+    "dataset rows",
     "mapped_triples",
     "dataset iter",
     "dataset match",
@@ -1372,6 +1377,8 @@ def test_membership_on_a_view_of_a_removed_graph_raises_whatever_the_term():
 # Each reader below sees the graph that `abc_graph` builds.
 GRAPH_READERS = {
     "iter": iter,
+    "term rows": lambda g: g._term_rows(),
+    "incoming": lambda g: g._subject_predicates(Literal("a")),
     "match": lambda g: g.match(),
     "match subject": lambda g: g.match(S),
     "match subject predicate": lambda g: g.match(S, P),
@@ -1922,3 +1929,27 @@ def test_a_failed_batched_add_keeps_the_quads_before_it_and_no_empty_graph():
     assert [g.uri for g in ds.graphs] == [None, GA]
     assert list(ds) == [Quad(S, P, Literal("a"), GA)]
     assert len(ds) == 1
+
+
+def test_term_rows_preserve_public_order_and_terms():
+    dataset = three_graph_dataset()
+    for source, statement in [(dataset, Quad), (dataset.graphs[0], Triple)]:
+        rows = list(source._term_rows())
+        assert rows == list(source)
+        assert all(type(row) is tuple for row in rows)
+        assert all(type(item) is statement for item in source)
+    assert list(Dataset().addAll(dataset)) == list(dataset)
+    graph = dataset.graphs[0]
+    assert list(Graph().addAll(graph)) == list(graph)
+    assert list(graph.merge(graph)) == list(graph)
+
+
+def test_incoming_pairs_follow_object_match_order():
+    graph = Graph()
+    target = BlankNode()
+    for s, p in ((S, P), (S2, P), (S, IRIS[0])):
+        graph.add(Triple(s, p, target))
+    assert list(graph._subject_predicates(target)) == [
+        (t.subject, t.predicate) for t in graph.match(object=target)
+    ]
+    assert not list(graph._subject_predicates(UNSEEN))

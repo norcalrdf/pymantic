@@ -236,3 +236,19 @@ def test_label_and_list_membership_after_edits(graph):
     graph.add(Triple(work.subject, RDF("rest"), RDF("nil")))
     assert List.is_list(work.subject, graph)
     assert Resource.in_graph(graph) == set()
+
+
+def test_incoming_links_respect_a_graphs_custom_match():
+    class PublicLinks(Graph):
+        def match(self, subject=None, predicate=None, object=None):
+            return (
+                t
+                for t in super().match(subject, predicate, object)
+                if t.predicate != M("private")
+            )
+
+    graph = PublicLinks()
+    work = Resource(graph, M("work"))
+    graph.add(Triple(M("gallery"), M("private"), work.subject))
+    graph.add(Triple(M("gallery"), M("contains"), work.subject))
+    assert list(work.object_of()) == [(Resource(graph, M("gallery")), M("contains"))]

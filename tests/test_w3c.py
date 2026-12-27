@@ -23,12 +23,16 @@ depends on its rdft: type:
                        reproduce the result file byte for byte
 * anything else        skipped, so a new upstream test type is visible
 
+Supported RDF 1.2 entries also run against pyoxigraph. These tests are
+separate so interpreters without pyoxigraph keep their conformance checks.
+
 Tests that pymantic is known to fail are listed in
 tests/w3c/expected_failures.txt (one ``<test id><TAB><reason>`` per line)
 and marked xfail. Every other test must pass.
 """
 
 from io import StringIO
+from lark.exceptions import UnexpectedInput, VisitError
 import pathlib
 import pytest
 import random
@@ -351,3 +355,52 @@ def test_expected_failures_name_real_tests():
         EXPECTED_FAILURES_FILE.name,
         ", ".join(unknown),
     )
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param(e, id=e.id)
+        for e in ENTRIES
+        if e.id.startswith("rdf12/") and e.id not in EXPECTED_FAILURES
+    ],
+)
+def test_rdf12_against_pyoxigraph(entry):
+    """Compare supported W3C inputs and both writer modes with an independent parser."""
+    oracle.require_oracle()
+    ox = oracle.pyoxigraph
+    suffix = entry.action.suffix
+    fmt = ox.RdfFormat.from_extension(suffix[1:])
+    source = entry.action.read_bytes()
+    if entry.kind.endswith("NegativeSyntax"):
+        with pytest.raises((ValueError, UnexpectedInput, VisitError)) as error:
+            parse_action(entry)
+        if isinstance(error.value, VisitError):
+            assert isinstance(error.value.orig_exc, ValueError)
+        with pytest.raises(SyntaxError):
+            list(ox.parse(source, format=fmt, base_iri=entry.base_iri))
+        return
+
+    quads = list(ox.parse(source, format=fmt, base_iri=entry.base_iri))
+    expected = oracle.canonical_dataset(quads)
+    if entry.result:
+        assert expected == oracle.parse_dataset(
+            entry.result.read_bytes(), entry.result.suffix
+        )
+
+    graph = parse_action(entry)
+    assert oracle.to_pyoxigraph(graph) == expected
+    write = {
+        ".nt": serialize_ntriples,
+        ".nq": serialize_nquads,
+        ".ttl": serialize_turtle,
+    }[suffix]
+    for stable in (False, True):
+        out = StringIO()
+        write(graph, out, stable=stable)
+        actual = out.getvalue()
+        assert oracle.parse_dataset(actual, suffix, entry.base_iri) == expected
+        if not stable and entry.kind.endswith("PositiveC14N"):
+            rows = [q.triple for q in quads] if suffix == ".nt" else quads
+            canonical = ox.serialize(rows, format=fmt).decode("utf-8")
+            assert relabel_blank_nodes(actual) == relabel_blank_nodes(canonical)

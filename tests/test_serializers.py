@@ -2516,6 +2516,7 @@ def test_turtle_writes_triple_terms_and_directions(turtle_parser, stable):
     assert '"d"@en--ltr' in text
     tests.oracle.require_oracle()
     assert tests.oracle.isomorphic(turtle_parser.parse(text), graph)
+    assert tests.oracle.parse_dataset(text, ".ttl") == tests.oracle.to_pyoxigraph(graph)
 
 
 @pytest.mark.parametrize("stable", [False, True])
@@ -2534,6 +2535,7 @@ def test_blank_node_only_inside_triple_term_keeps_its_label(turtle_parser, stabl
     assert "[" not in text
     tests.oracle.require_oracle()
     assert tests.oracle.isomorphic(turtle_parser.parse(text), graph)
+    assert tests.oracle.parse_dataset(text, ".ttl") == tests.oracle.to_pyoxigraph(graph)
 
 
 @pytest.mark.parametrize("stable", [False, True])
@@ -2564,6 +2566,7 @@ def test_blank_node_in_triple_term_and_once_an_object_is_not_inlined(
     assert "[" not in text
     tests.oracle.require_oracle()
     assert tests.oracle.isomorphic(turtle_parser.parse(text), graph)
+    assert tests.oracle.parse_dataset(text, ".ttl") == tests.oracle.to_pyoxigraph(graph)
 
 
 @pytest.mark.parametrize("stable", [False, True])
@@ -2582,6 +2585,9 @@ def test_list_head_in_triple_term_is_not_written_as_a_collection(turtle_parser, 
     assert "(" not in written.replace("<<(", "")
     tests.oracle.require_oracle()
     assert tests.oracle.isomorphic(turtle_parser.parse(written), graph)
+    assert tests.oracle.parse_dataset(written, ".ttl") == tests.oracle.parse_dataset(
+        text, ".ttl"
+    )
 
 
 def test_stable_turtle_with_triple_terms_is_stable(turtle_parser):

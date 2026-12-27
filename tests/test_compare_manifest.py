@@ -106,6 +106,10 @@ def test_manifest_pair(pair):
     if oracle.has_rdf12_terms(a) or oracle.has_rdf12_terms(b):
         oracle.require_oracle()
         assert oracle.isomorphic(a, b) is pair.expected
+        for graph, path in ((a, pair.action), (b, pair.result)):
+            assert oracle.parse_dataset(
+                path.read_bytes(), path.suffix, path.as_uri()
+            ) == oracle.to_pyoxigraph(graph)
     elif pair.action.suffix != ".nq":
         assert oracle.isomorphic(a, b) is pair.expected
     if pair.expected:

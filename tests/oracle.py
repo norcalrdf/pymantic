@@ -3,9 +3,10 @@ the judge of its own output.
 
 rdflib judges graphs that hold only RDF 1.1 terms. rdflib cannot represent
 RDF 1.2 triple terms or base directions, so a graph or dataset holding
-either is judged by pyoxigraph: both sides are written as N-Quads, loaded
-into pyoxigraph Datasets, canonicalized and compared. pyoxigraph has wheels
-for CPython only; elsewhere :func:`require_oracle` skips the test.
+either is judged by pyoxigraph. It parses source fixtures and writer output
+directly. For in-memory graphs and datasets, pymantic supplies N-Triples or
+N-Quads. Canonicalizing the resulting datasets removes differences in blank
+node labels. Without pyoxigraph, :func:`require_oracle` skips the check.
 """
 
 from io import StringIO
@@ -72,9 +73,20 @@ def to_pyoxigraph(graph_or_dataset):
         serialize_nquads(graph_or_dataset, out)
     else:
         serialize_ntriples(graph_or_dataset, out)
-    dataset = pyoxigraph.Dataset(
+    return canonical_dataset(
         pyoxigraph.parse(out.getvalue(), format=pyoxigraph.RdfFormat.N_QUADS)
     )
+
+
+def parse_dataset(data, suffix, base_iri=None):
+    """Parse original fixture bytes or writer output directly with pyoxigraph."""
+    fmt = pyoxigraph.RdfFormat.from_extension(suffix[1:])
+    return canonical_dataset(pyoxigraph.parse(data, format=fmt, base_iri=base_iri))
+
+
+def canonical_dataset(quads):
+    """Compare datasets independently of blank node labels and statement order."""
+    dataset = pyoxigraph.Dataset(quads)
     dataset.canonicalize(pyoxigraph.CanonicalizationAlgorithm.UNSTABLE)
     return dataset
 

@@ -68,6 +68,9 @@ True
 
 Use this stopping condition only for rules that add a finite set of
 triples. A rule that creates fresh blank nodes on every pass can run forever.
+
+For rules that repeatedly visit the same ancestors, see
+[Caching a SKOS inference pass](rdf.md#caching-a-skos-inference-pass).
 For a dataset, collect quads the same way before calling `dataset.addAll()`.
 
 ## Graphs and datasets

@@ -1,8 +1,6 @@
 """Utility functions used throughout pymantic."""
 
 __all__ = [
-    "en",
-    "de",
     "one_or_none",
     "normalize_iri",
     "quote_normalized_iri",
@@ -11,20 +9,6 @@ __all__ = [
 
 import re
 from urllib.parse import quote
-
-
-def en(value):
-    """Return an RDF literal in the en language for the given value."""
-    from pymantic.primitives import Literal
-
-    return Literal(value, language="en")
-
-
-def de(value):
-    """Return an RDF literal in the de language for the given value."""
-    from pymantic.primitives import Literal
-
-    return Literal(value, language="de")
 
 
 def one_or_none(values):

@@ -188,6 +188,40 @@ fell from 190 to 170 ms and unbound match from 197 to 171 ms. Both indexes
 used 421 bytes per triple. The scan still constructs a Triple per result.
 These timings measure single-threaded access to each graph.
 
+Graph copies and default line writers
+--------------------------------------
+
+Use the statements workload to compare internal readers with public graph
+iteration. It loads the schema.org shapes once per interpreter. Timings
+exclude parsing and hashing. The comparison checks the iteration count
+and digests of copied statements and serialized text.
+
+.. code-block:: sh
+
+    python benchmarks/fetch_data.py schemaorg-shapes
+    python benchmarks/statement_reads.py schemaorg-shapes
+    python3 benchmarks/submit_comparison.py --base 748af9f --only statements --pairs 7 --workers 1
+
+On Onyx with CPython 3.15.3, seven pairs comparing 748af9f with 57fc786
+on 24,039 triples gave these median times in milliseconds. The ratio is
+the median of the individual paired ratios.
+
+========================  ======  ======  =====
+Operation                 Before  After   Ratio
+========================  ======  ======  =====
+Public iteration            6.08    5.97  0.991
+Graph.addAll               23.82   21.74  0.930
+Merge into empty graph     32.20   22.87  0.697
+Dataset.add_graph          25.15   24.02  0.951
+Dataset.addAll             32.93   31.78  0.938
+N-Triples                  46.68   42.51  0.908
+N-Quads                    59.66   53.88  0.906
+Line-TriG                  54.20   44.11  0.812
+========================  ======  ======  =====
+
+The merge also benefits from batched insertion. Public iteration still
+returns a Triple per statement. No benchmark here caches statements.
+
 Resource navigation
 -------------------
 

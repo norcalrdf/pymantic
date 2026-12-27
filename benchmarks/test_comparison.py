@@ -242,3 +242,31 @@ def test_skos_census(capsys):
         assert "references released per term" in output
     assert "after releasing terms" in output
     assert comparison.metrics(output)["gc ms"][0] > 0
+
+
+def test_statement_workloads(capsys):
+    from statement_reads import measure
+
+    measure(inputs.load("cycle-80"), 1)
+    results = comparison.metrics(capsys.readouterr().out)
+    assert set(results) == {
+        f"{name} statements"
+        for name in (
+            "iteration",
+            "copy",
+            "merge",
+            "add-graph",
+            "dataset-copy",
+            "ntriples",
+            "nquads",
+            "line-trig",
+        )
+    }
+    assert all(
+        elapsed > 0 and len(digest) == 12 for elapsed, digest in results.values()
+    )
+    for group in (
+        ("copy", "merge", "ntriples"),
+        ("add-graph", "dataset-copy", "nquads"),
+    ):
+        assert len({results[f"{name} statements"][1] for name in group}) == 1

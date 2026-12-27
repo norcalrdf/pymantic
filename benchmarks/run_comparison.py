@@ -27,6 +27,7 @@ TASKS = {
     "shapes-times": ("timing", SHAPES, SHAPES + "-100", SHAPES + "-400"),
     "other": ("timing", "fhir-r5-ontology", "brick"),
     "resources": ("resource_reads",),
+    "statements": ("statement_reads", SHAPES),
     "skos": ("skos",),
     "lcsh": ("skos", "--lcsh"),
     "lcsh-gc": ("skos", "--lcsh", "--gc"),
@@ -62,7 +63,7 @@ def metrics(output):
             pos = fields.index("best")
             key = " ".join(fields[:pos])
             digest = None
-            if fields[1] in ("labels", "stable", "turtle", "resource"):
+            if fields[1] in ("labels", "stable", "turtle", "resource", "statements"):
                 if fields[1] != "turtle":
                     digest = fields[pos + 3]
             else:

@@ -142,3 +142,17 @@ def test_literal_and_triple_term_with_equal_parts_get_distinct_ids():
     d = TermDictionary()
     parts = ("x", None, NamedNode("http://e/dt"))
     assert d.intern(Literal(*parts)) != d.intern(TripleTermStandIn(parts))
+
+
+def test_pattern_ids_distinguish_unknown_terms_wildcards_and_id_zero():
+    d = TermDictionary()
+    s, p, o = NamedNode(""), NamedNode("urn:p"), Literal("")
+    assert d.pattern_ids(None, None, None) == (None, None, None)
+    assert d.pattern_ids(s, None, None) is None
+    assert d.intern(s) == 0
+    assert d.pattern_ids(s, p, None) is None
+    d.intern(p)
+    assert d.pattern_ids(s, None, o) is None
+    d.intern(o)
+    assert d.pattern_ids(s, None, o) == (0, None, 2)
+    assert d.pattern_ids(s, p, o) == (0, 1, 2)

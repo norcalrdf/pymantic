@@ -492,32 +492,8 @@ class _MappedTerms(dict):
         return mapped
 
 
-def _pattern_ids(dictionary, subject, predicate, object):
-    """Return the ids of a match pattern, keeping None as the wildcard.
-
-    Return None if a bound term is unknown and so nothing can match.
-    """
-    # Unrolled, since every read calls this: about 30 ns faster than a
-    # loop building a list on CPython, and twice as fast on PyPy.
-    lookup = dictionary.lookup
-    s = p = o = None
-    if subject is not None:
-        s = lookup(subject)
-        if s is None:
-            return None
-    if predicate is not None:
-        p = lookup(predicate)
-        if p is None:
-            return None
-    if object is not None:
-        o = lookup(object)
-        if o is None:
-            return None
-    return s, p, o
-
-
 # The generators below hold no lock and only turn ids into terms. Each read
-# does its setup under the lock when it is called and hands one of them
+# does its setup while locked or frozen and hands one of them
 # what it captured, so a read made before a change answers as of the call
 # or raises, however late it is first consumed.
 
@@ -532,7 +508,8 @@ def _mapped_triples(mapped, ids, index, version):
         triple = mapped[s], mapped[p], mapped[o]
         # Mapping calls the caller's function, which may change the graph
         # after the index checked this triple.
-        index.check(version)
+        if version is not None:
+            index.check(version)
         yield triple
 
 
@@ -563,6 +540,10 @@ class _StoreState:
         self.lock = _FROZEN if frozen else threading.Lock()
         self.quad_count = quad_count
 
+    @property
+    def frozen(self):
+        return self.lock is _FROZEN
+
     def require_writable(self):
         # A writer may have waited on the old lock while freeze completed.
         if self.lock is _FROZEN:
@@ -590,8 +571,8 @@ class Graph:
     a `TripleIndex`, so the graph keeps no `Triple` objects: reads build
     fresh ones from the graph's own term instances.
 
-    Each call is atomic with respect to other threads: a lock is held while
-    a change is made and while a read starts, never while a read yields.
+    Mutable graphs hold a lock while making a change or starting a read.
+    Frozen graphs read without the store lock.
 
     A shallow copy shares edits. Use deepcopy for an independent graph.
     Keep the graph unchanged while deep-copying or pickling it.
@@ -612,7 +593,6 @@ class Graph:
             graph_uri = NamedNode(graph_uri)
         self._uri = graph_uri
         self._dictionary = TermDictionary()
-        self._index = TripleIndex()
         # Whoever owns the dictionary decides when to compact it. A
         # standalone graph is its own owner, held as None rather than a
         # reference to itself so the graph is freed without the cycle
@@ -622,6 +602,7 @@ class Graph:
         # owns the lock: a dataset's views share the dataset's. No method
         # takes it while holding it, so it need not be reentrant.
         self._state = _StoreState()
+        self._index = TripleIndex(store=self._state)
         self._actions = set()
 
     @property
@@ -731,7 +712,7 @@ class Graph:
         if subject is None and predicate is None and object is None:
             return iter(self)
         with self._lock:
-            pattern = _pattern_ids(self._dictionary, subject, predicate, object)
+            pattern = self._dictionary.pattern_ids(subject, predicate, object)
             if pattern is None:
                 self._check_index()
                 return iter(())
@@ -755,7 +736,7 @@ class Graph:
         """
         with self._lock:
             self._state.require_writable()
-            pattern = _pattern_ids(self._dictionary, subject, predicate, object)
+            pattern = self._dictionary.pattern_ids(subject, predicate, object)
             if pattern is None:
                 self._check_index()
                 return self
@@ -863,7 +844,7 @@ class Graph:
             mapped = _MappedTerms(fn, self._dictionary.terms)
             index = self._index
             ids = iter(index)
-            version = index.version
+            version = index.read_version
         return _mapped_triples(mapped, ids, index, version)
 
     def object_counts(self):
@@ -938,38 +919,36 @@ class Graph:
         This builds no `Triple`, so it is the fast path for reading all of one
         subject's properties.
         """
-        return self._matching_pairs(subject, None, _predicate_object_terms)
+        return self._matching_terms(None, subject, None, None)
 
     def _subject_predicates(self, object):
         """Read incoming links in object-match order."""
-        return self._matching_pairs(None, object, _subject_predicate_terms)
-
-    def _matching_pairs(self, subject, object, pairs):
-        with self._lock:
-            self._check_index()
-            if subject is None and object is None:
-                raise TypeError("predicate_objects needs a subject")
-            pattern = _pattern_ids(self._dictionary, subject, None, object)
-            if pattern is None:
-                return iter(())
-            terms = self._dictionary.terms
-            ids = self._index.match(*pattern)
-        return pairs(terms, ids)
+        return self._matching_terms(None, None, None, object)
 
     def _matching_terms(self, column, subject, predicate, object):
-        """Yield the term in position `column` of each matching triple.
+        """Select one column, or both unbound columns for a pair lookup."""
+        lock = self._state.lock
+        if lock is _FROZEN:
+            return self._project(column, subject, predicate, object)
+        with lock:
+            return self._project(column, subject, predicate, object)
 
-        The pattern leaves at least one position unbound, so the index's
-        version-checked generator serves every pattern here.
-        """
-        with self._lock:
-            pattern = _pattern_ids(self._dictionary, subject, predicate, object)
-            if pattern is None:
-                self._check_index()
-                return iter(())
-            terms = self._dictionary.terms
-            ids = self._index.match(*pattern)
-        return _column_terms(terms, ids, column)
+    def _project(self, column, subject, predicate, object):
+        """Capture a term read while the store is locked or frozen."""
+        if column is None and subject is None and object is None:
+            self._check_index()
+            raise TypeError("predicate_objects needs a subject")
+        pattern = self._dictionary.pattern_ids(subject, predicate, object)
+        if pattern is None:
+            self._check_index()
+            return iter(())
+        terms = self._dictionary.terms
+        ids = self._index.match(*pattern)
+        if column is not None:
+            return _column_terms(terms, ids, column)
+        if subject is None:
+            return _subject_predicate_terms(terms, ids)
+        return _predicate_object_terms(terms, ids)
 
     def _ids(self, triple):
         """Return the id triple of `triple`, or None if a term is unknown."""
@@ -1026,8 +1005,8 @@ class Dataset:
     graph is keyed by None and always exists. A named graph exists from when
     it is first added until `remove_graph`, holding triples or not.
 
-    Each call is atomic with respect to other threads, as for `Graph`; the
-    dataset and its views share one lock.
+    The mutable dataset and its views share one lock. Freezing the
+    dataset makes all views read-only and removes the need for that lock.
 
     A shallow copy shares edits, including changes through graph views.
     Use deepcopy for an independent dataset. Keep the dataset unchanged
@@ -1047,7 +1026,7 @@ class Dataset:
         # means a read stepped part way through a change, as another
         # thread may, never sees it as no change.
         self._changes = ChangeCounter()
-        self._graphs = {None: TripleIndex(self._changes)}
+        self._graphs = {None: TripleIndex(self._changes, store=self._state)}
 
     @property
     def _lock(self):
@@ -1182,7 +1161,7 @@ class Dataset:
         dataset does, if any graph changes while the generator is open.
         """
         with self._lock:
-            pattern = _pattern_ids(self._dictionary, subject, predicate, object)
+            pattern = self._dictionary.pattern_ids(subject, predicate, object)
             if pattern is None:
                 return iter(())
             terms = self._dictionary.terms
@@ -1206,14 +1185,16 @@ class Dataset:
             parts = [
                 (name, index.match(*pattern)) for name, index in self._indexes(graph)
             ]
-            version = self._changes.version if graph is None else None
+            version = (
+                self._changes.version if graph is None and not self.frozen else None
+            )
         return self._quads(terms, parts, version)
 
     def removeMatches(self, subject=None, predicate=None, object=None, graph=None):
         """Remove all quads that match the given pattern."""
         with self._lock:
             self._state.require_writable()
-            pattern = _pattern_ids(self._dictionary, subject, predicate, object)
+            pattern = self._dictionary.pattern_ids(subject, predicate, object)
             if pattern is not None:
                 removed = False
                 for _, index in self._indexes(graph):
@@ -1285,7 +1266,7 @@ class Dataset:
         with self._lock:
             terms = self._dictionary.terms
             parts = [(name, iter(index)) for name, index in self._indexes(None)]
-            version = self._changes.version
+            version = None if self.frozen else self._changes.version
         return self._quads(terms, parts, version, row_type)
 
     def _quads(self, terms, parts, version, row_type=Quad):
@@ -1331,7 +1312,7 @@ class Dataset:
                 for name_id, index in self._graphs.items()
                 if len(index)
             ]
-            version = self._changes.version
+            version = None if self.frozen else self._changes.version
         return self._mapped_quads(mapped, parts, version)
 
     def _mapped_quads(self, mapped, parts, version):
@@ -1346,10 +1327,10 @@ class Dataset:
             name = None if name_id is None else mapped[name_id]
             for s, p, o in ids:
                 quad = mapped[s], mapped[p], mapped[o], name
-                if changes.version != version:
+                if version is not None and changes.version != version:
                     raise RuntimeError(_DATASET_CHANGED)
                 yield quad
-        if changes.version != version:
+        if version is not None and changes.version != version:
             raise RuntimeError(_DATASET_CHANGED)
 
     # The methods below expect the caller to hold the lock.
@@ -1362,7 +1343,9 @@ class Dataset:
         index = self._graphs.get(name_id)
         if index is None:
             self._changes.version += 1
-            index = self._graphs[name_id] = TripleIndex(self._changes)
+            index = self._graphs[name_id] = TripleIndex(
+                self._changes, store=self._state
+            )
         return index
 
     def _indexes(self, graph):

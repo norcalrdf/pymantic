@@ -139,3 +139,31 @@ def test_freeze_does_not_rescue_a_stale_iterator_or_detached_view():
     data.freeze()
     with pytest.raises(RuntimeError):
         view.freeze()
+
+
+def test_only_new_frozen_reads_skip_version_checks():
+    graph = Graph().add(T)
+    before = graph._index.read_version
+    assert before is not None
+    reader = graph.match(S)
+    graph.freeze()
+    assert graph._index.read_version is None
+    assert list(reader) == [T]
+    assert list(graph.match(S)) == [T]
+    editable = deepcopy(graph)
+    assert editable._index.read_version is not None
+    stale = editable.match(S)
+    editable.remove(T)
+    with pytest.raises(RuntimeError, match="changed"):
+        next(stale)
+
+
+def test_frozen_orderings_and_reads_use_the_same_terms():
+    graph = Graph().addAll(Triple(S, P, Literal(i)) for i in range(1100))
+    graph.freeze()
+    assert list(graph.subjects()) == [S]
+    assert list(graph.objects(S, P)) == [Literal(i) for i in range(1100)]
+    assert list(graph.match(predicate=P)) == list(graph)
+    assert list(graph.subjects(P, Literal(10))) == [S]
+    assert list(graph.predicates(S, Literal(20))) == [P]
+    assert list(graph.match(S, P, Literal(10))) == [Triple(S, P, Literal(10))]

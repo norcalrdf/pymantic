@@ -41,6 +41,24 @@ class TermDictionary:
         """Return the id of term, or None. Never adds a term."""
         return self._ids.get(term)
 
+    def pattern_ids(self, subject, predicate, object):
+        """Keep wildcards and return None if any bound term is unknown."""
+        ids = self._ids
+        s = p = o = None
+        if subject is not None:
+            s = ids.get(subject)
+            if s is None:
+                return None
+        if predicate is not None:
+            p = ids.get(predicate)
+            if p is None:
+                return None
+        if object is not None:
+            o = ids.get(object)
+            if o is None:
+                return None
+        return s, p, o
+
     def __len__(self):
         # Live terms, not slots: freed ids still occupy `terms`.
         return len(self._ids)

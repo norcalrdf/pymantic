@@ -220,11 +220,12 @@ class TripleIndex:
         "_pending",
         "_version",
         "_changes",
+        "_store",
         "_detached",
         "folds",
     )
 
-    def __init__(self, changes=None):
+    def __init__(self, changes=None, *, store=None):
         # Packed key ``s << 64 | p << 32 | o`` to None, in insertion order.
         self._keys = {}
         # SPO, POS and OSP, each a dict from first-column id to its row.
@@ -236,6 +237,7 @@ class TripleIndex:
         # row is being changed in place is never yielded.
         self._version = 0
         self._changes = changes
+        self._store = store
         self._detached = False
         # How many times pending adds were folded into the orderings.
         self.folds = 0
@@ -259,6 +261,17 @@ class TripleIndex:
     @property
     def version(self):
         """A value that changes before every change to the index."""
+        return self._version
+
+    @property
+    def read_version(self):
+        """Capture a guard at read startup, before yielding any results.
+
+        A reader opened before freeze still needs to detect an intervening
+        mutation. Only new readers of a frozen store can skip the checks.
+        """
+        if self._store is not None and self._store.frozen:
+            return None
         return self._version
 
     def check(self, version):
@@ -471,30 +484,30 @@ class TripleIndex:
 
     def _lookup(self, s, p, o):
         found = _in_range(s, p, o) and (s << 64 | p << 32 | o) in self._keys
-        return self._one((s, p, o) if found else None, self._version)
+        return self._one((s, p, o) if found else None, self.read_version)
 
     def _one(self, spo, version):
         if spo is not None:
-            if self._version != version:
+            if version is not None and self._version != version:
                 raise _changed(self)
             yield spo
-        if self._version != version:
+        if version is not None and self._version != version:
             raise _changed(self)
 
     def _walk_keys(self):
-        return self._keys_from(self._version)
+        return self._keys_from(self.read_version)
 
     def triples(self, terms, triple_type):
         """Decode keys directly into term triples in insertion order."""
         if self._detached:
             raise RuntimeError(_DETACHED)
-        return self._keys_from(self._version, terms, triple_type)
+        return self._keys_from(self.read_version, terms, triple_type)
 
     def _keys_from(self, version, terms=None, triple_type=None):
         new = tuple.__new__
         try:
             for key in self._keys:
-                if self._version != version:
+                if version is not None and self._version != version:
                     raise _changed(self)
                 if terms is None:
                     yield (key >> 64, (key >> 32) & _MASK32, key & _MASK32)
@@ -512,10 +525,10 @@ class TripleIndex:
             # The dict's own "changed size during iteration", when another
             # thread changes it between checks: every change bumps the
             # version first, so report it as the index's change.
-            if self._version != version:
+            if version is not None and self._version != version:
                 raise _changed(self) from None
             raise
-        if self._version != version:
+        if version is not None and self._version != version:
             raise _changed(self)
 
     def _scan(self, order, a, b):
@@ -530,31 +543,33 @@ class TripleIndex:
         if b is not None and row:
             lo = b << 32
             row = row[bisect_left(row, lo) : bisect_left(row, lo + _STEP32)]
-        return self._row_triples(order, a, row, self._version)
+        return self._row_triples(order, a, row, self.read_version)
 
     def _row_triples(self, order, a, row, version):
         if order == _SPO:
             for v in row:
-                if self._version != version:
+                if version is not None and self._version != version:
                     raise _changed(self)
                 yield (a, v >> 32, v & _MASK32)
         elif order == _POS:
             for v in row:
-                if self._version != version:
+                if version is not None and self._version != version:
                     raise _changed(self)
                 yield (v & _MASK32, a, v >> 32)
         else:
             for v in row:
-                if self._version != version:
+                if version is not None and self._version != version:
                     raise _changed(self)
                 yield (v >> 32, v & _MASK32, a)
-        if self._version != version:
+        if version is not None and self._version != version:
             raise _changed(self)
 
     def _distinct(self, order):
         if self._pending:
             self._merge()
-        return self._ids_from(sorted(self._orders[order]), self._version)
+        ids = sorted(self._orders[order])
+        version = self.read_version
+        return iter(ids) if version is None else self._ids_from(ids, version)
 
     def _ids_from(self, ids, version):
         for a in ids:

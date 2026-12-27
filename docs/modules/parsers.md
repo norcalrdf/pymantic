@@ -85,6 +85,11 @@ and pass decoded JSON to `parse_json`. Remote contexts are disabled by default.
       show_root_heading: true
       heading_level: 3
 
+::: pymantic.parsers.lark.turtle.verb_predicate
+    options:
+      show_root_heading: true
+      heading_level: 3
+
 ::: pymantic.parsers.lark.ntriples.NTriplesTransformer
     options:
       show_root_heading: true

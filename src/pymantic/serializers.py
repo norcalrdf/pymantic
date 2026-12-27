@@ -358,6 +358,7 @@ MAX_INLINE_DEPTH = 32
 
 RDF_FIRST = "http://www.w3.org/1999/02/22-rdf-syntax-ns#first"
 RDF_REST = "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest"
+RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 RDF_NIL = "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"
 
 
@@ -640,6 +641,8 @@ class _TurtleWriter:
     state for the length of one serialization.
     """
 
+    pretty = False
+
     def __init__(self, graph, f, base, profile, bnode_name_generator, stable):
         self.graph = graph
         self.f = f
@@ -654,14 +657,15 @@ class _TurtleWriter:
         self.names = {}
         self.bnode_name_maker = bnode_name_generator()
         self.blank_order = {}
-        if stable:
-            from pymantic.compare import canonical_labels_and_order
-
-            # Stable output declares only the prefixes it uses, which are
+        if stable or self.pretty:
+            # These layouts declare only the prefixes they use, which are
             # not known until the statements are written, so those go to a
             # buffer first.
             self.out = StringIO()
             self.used_prefixes = set()
+        if stable:
+            from pymantic.compare import canonical_labels_and_order
+
             # Blank nodes take their canonical labels, and blank_order ranks
             # them for sorting.
             labels, self.blank_order = canonical_labels_and_order(graph)
@@ -676,6 +680,8 @@ class _TurtleWriter:
         # would lose its link to that label.
         for node in _triple_term_blank_nodes(references):
             references[node] += 2
+        if self.pretty:
+            self.references = references
         self.inline, self.as_subject, self.consumed = plan_collections(
             graph, references
         )
@@ -686,7 +692,7 @@ class _TurtleWriter:
             self.as_subject,
             self.consumed,
             self.blank_rank,
-            blank_nodes=stable,
+            blank_nodes=stable or self.pretty,
         )
         # A list nested past MAX_INLINE_DEPTH is written as rdf:first/rdf:rest
         # triples from a labelled head, so its cells are subjects again.
@@ -696,7 +702,7 @@ class _TurtleWriter:
         self.rendered = set()
 
     def write(self):
-        if not self.stable:
+        if self.used_prefixes is None:
             self.write_directives()
 
         subjects = [
@@ -721,8 +727,10 @@ class _TurtleWriter:
             for node in list_cells(self.graph, head):
                 self.write_block(self.name(node), self.block_predicates(node))
 
-        if self.stable:
+        if self.used_prefixes is not None:
             self.write_directives(self.used_prefixes)
+            if self.pretty and (self.base is not None or self.used_prefixes):
+                self.f.write("\n")
             self.f.write(self.out.getvalue())
 
     def write_directives(self, used=None):
@@ -814,14 +822,15 @@ class _TurtleWriter:
                     group = objects_by_predicate[predicate] = []
                 group.append(object)
         blocks = []
-        for predicate_name, predicate in turtle_sorted_names(
-            objects_by_predicate, self.name
-        ):
+        for predicate_name, predicate in self.predicate_names(objects_by_predicate):
             objects = objects_by_predicate[predicate]
             if self.stable:
                 objects.sort(key=self.object_key)
             blocks.append((predicate_name, [self.object_repr(o) for o in objects]))
         return blocks
+
+    def predicate_names(self, predicates):
+        return turtle_sorted_names(predicates, self.name)
 
     def write_block(self, subject_name, predicates):
         if len(subject_name) > MAX_ALIGNED_SUBJECT or "\n" in subject_name:
@@ -841,6 +850,88 @@ class _TurtleWriter:
         self.out.write(" " * indent + ".\n\n")
 
 
+class _PrettyTurtleWriter(_TurtleWriter):
+    """Lay out subject blocks and nested values with fixed indentation."""
+
+    pretty = True
+    step = " " * INDENT
+    width = 80
+    priority = {
+        RDF_TYPE: 0,
+        "http://www.w3.org/2000/01/rdf-schema#label": 1,
+        "http://xmlns.com/foaf/0.1/name": 1,
+        "http://schema.org/name": 1,
+        "https://schema.org/name": 1,
+    }
+
+    def subject_repr(self, node):
+        if (
+            node.interfaceName == "BlankNode"
+            and not self.references[node]
+            and node not in self.as_subject
+        ):
+            return "[]"
+        return super().subject_repr(node)
+
+    def predicate_names(self, predicates):
+        names = [("a" if p == RDF_TYPE else self.name(p), p) for p in predicates]
+        return sorted(names, key=lambda pair: (self.priority.get(pair[1], 2), pair[0]))
+
+    def property_line(self, predicate, objects):
+        line = predicate + " " + ", ".join(objects)
+        if len(objects) > 1 and ("\n" in line or len(line) + INDENT > self.width):
+            return predicate + "\n" + self.step + indented(",\n".join(objects), INDENT)
+        return line
+
+    def inline_repr(self, node):
+        lines = [self.property_line(*pair) for pair in self.block_predicates(node)]
+        if not lines:
+            return "[]"
+        short = "[ " + " ; ".join(lines) + " ]"
+        if "\n" not in short and len(short) <= 60:
+            return short
+        return "[\n" + self.step + indented(" ;\n".join(lines), INDENT) + "\n]"
+
+    def write_block(self, subject_name, predicates):
+        lines = [self.property_line(*pair) for pair in predicates]
+        if self.out.tell():
+            self.out.write("\n")
+        first = subject_name + " " + lines[0]
+        if (
+            (len(lines) == 1 or predicates[0][0] == "a")
+            and "\n" not in first
+            and len(first) + 2 <= self.width
+        ):
+            self.out.write(first)
+            lines = lines[1:]
+            if lines:
+                self.out.write(" ;")
+        else:
+            self.out.write(subject_name)
+        if lines:
+            self.out.write("\n" + self.step + indented(" ;\n".join(lines), INDENT))
+        self.out.write(" .\n")
+
+
+def _pretty_profile(graph, profile):
+    """Keep supplied bindings and give each Schema.org namespace its own name."""
+    from pymantic.primitives import Profile
+
+    result = Profile(prefixes=profile.prefixes.copy())
+    prefixes = result.prefixes
+    http, https = "http://schema.org/", "https://schema.org/"
+    if "schema" not in prefixes:
+        uses_http = any(p.startswith(http) for p in graph.predicates()) or any(
+            isinstance(o, str) and o.startswith(http)
+            for o in graph.objects(predicate=RDF_TYPE)
+        )
+        prefixes["schema"] = http if uses_http else https
+    prefixes.setdefault("schemaHttp", http)
+    prefixes.setdefault("schemaHttps", https)
+    prefixes.setdefault("rdfs", "http://www.w3.org/2000/01/rdf-schema#")
+    return result
+
+
 def serialize_turtle(
     graph,
     f,
@@ -848,6 +939,8 @@ def serialize_turtle(
     profile=None,
     bnode_name_generator=default_bnode_name_generator,
     stable=False,
+    *,
+    pretty=False,
 ):
     """Serialize a graph to f as Turtle.
 
@@ -857,6 +950,12 @@ def serialize_turtle(
     of blank node labels. Subjects, and predicates within a subject, are
     ordered by their written form; the objects of one predicate are in graph
     order, and blank nodes are labelled as they are met.
+
+    With ``pretty=True``, write types first using ``a``, followed by names
+    and labels. Inline single-use blank nodes, indent nested properties,
+    and declare only used prefixes. The supplied profile takes precedence
+    over automatic Schema.org and RDFS bindings. This layout buffers the
+    output and can be combined with ``stable=True`` for canonical ordering.
 
     With ``stable``, blank nodes are instead named by
     :func:`pymantic.compare.canonical_labels`, and the objects of one
@@ -874,4 +973,8 @@ def serialize_turtle(
         from pymantic.primitives import Profile
 
         profile = Profile()
-    _TurtleWriter(graph, f, base, profile, bnode_name_generator, stable).write()
+    writer = _TurtleWriter
+    if pretty:
+        writer = _PrettyTurtleWriter
+        profile = _pretty_profile(graph, profile)
+    writer(graph, f, base, profile, bnode_name_generator, stable).write()

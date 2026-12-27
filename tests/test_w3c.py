@@ -294,12 +294,13 @@ def test_w3c(entry):
 @pytest.mark.parametrize(
     "entry", parametrize_cases(EVAL_ENTRIES, EXPECTED_FAILURES, "[roundtrip]")
 )
-def test_w3c_turtle_roundtrip(entry):
+@pytest.mark.parametrize("pretty", [False, True], ids=["default", "pretty"])
+def test_w3c_turtle_roundtrip(entry, pretty):
     """Serializing a correctly parsed graph as Turtle and reading it back
     must give the same graph. This checks serialize_turtle, which the
     upstream suites do not cover."""
     out = StringIO()
-    serialize_turtle(parse_action(entry), out)
+    serialize_turtle(parse_action(entry), out, pretty=pretty)
     assert_isomorphic(turtle_parser.parse(out.getvalue(), base=entry.base_iri), entry)
 
 

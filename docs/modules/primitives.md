@@ -24,6 +24,54 @@ A quad adds a graph name to a triple. These types build on the W3C
     Pymantic accepts some triples that RDF serializers cannot represent.
     Follow the term restrictions above when building triples by hand.
 
+## Freezing a graph or dataset
+
+When loading is complete, call `freeze()` to make a standalone graph or
+dataset permanently read-only. This finishes pending index updates in
+place. Subsequent reads need no store lock. Writes raise `TypeError`.
+
+```pycon
+>>> from copy import copy, deepcopy
+>>> from pymantic.primitives import Dataset, Graph, Prefix, Triple
+>>> ex = Prefix("https://example.org/")
+>>> statement = Triple(ex("wheel"), ex("partOf"), ex("cart"))
+>>> graph = Graph().add(statement)
+>>> alias = copy(graph)
+>>> graph.freeze() is graph
+True
+>>> alias.frozen
+True
+>>> editable = deepcopy(graph)
+>>> _ = editable.remove(statement)
+>>> editable.frozen, len(editable), len(graph)
+(False, 0, 1)
+
+```
+
+A dataset shares its term dictionary across all graphs. Freeze the
+dataset as a whole. Calling `freeze()` on a view of a mutable dataset
+raises `TypeError`. Existing views and newly obtained views both follow
+the dataset's frozen state.
+
+```pycon
+>>> dataset = Dataset()
+>>> dataset.add_graph(graph, named=ex("inventory"))
+>>> inventory = dataset.graphs[1]
+>>> _ = dataset.freeze()
+>>> inventory.frozen, dataset.graphs[0].frozen
+(True, True)
+>>> list(inventory.match(ex("wheel"))) == [statement]
+True
+
+```
+
+Repeated calls to `freeze()` are harmless. A shallow copy shares the
+store and freezes with it. A pickle round trip preserves the frozen
+state. Use `deepcopy()` for an independent, editable copy.
+
+Finish any `addAll()` calls before freezing if you need the whole input.
+Freezing between batches keeps completed batches and rejects later ones.
+
 ## Adding inferred triples
 
 When a rule reads the graph it updates, collect one pass before writing.

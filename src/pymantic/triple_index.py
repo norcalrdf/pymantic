@@ -426,6 +426,11 @@ class TripleIndex:
         self._orders = ({}, {}, {})
         self._pending = []
 
+    def flush(self):
+        """Finish pending row updates before the owner allows unlocked reads."""
+        if self._pending:
+            self._merge()
+
     def _merge(self):
         """Move the pending adds into the orderings."""
         # A merge inserts into list rows in place but needs no version bump

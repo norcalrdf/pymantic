@@ -379,3 +379,62 @@ def test_dataset_reads_while_two_graphs_change_together():
     assert set(dataset) - STILL <= ever
     # Some reads finished while the graphs changed.
     assert finished
+
+
+def test_frozen_graph_and_dataset_read_while_original_locks_are_held():
+    from concurrent.futures import ThreadPoolExecutor
+
+    t = Triple(subject(0, 0), PREDICATES[0], OBJECTS[0])
+    graph = Graph().add(t)
+    data = Dataset().addAll([Quad(*t, SHARED_GRAPH)])
+    view = data.graphs[1]
+    graph_lock, dataset_lock = graph._lock, data._lock
+    graph.freeze()
+    data.freeze()
+
+    def read():
+        for source in (graph, view, data.graphs[1]):
+            assert source.frozen and source.freeze() is source
+            assert t in source and len(source) == 1
+            assert list(source) == list(source.match(t.subject)) == [t]
+            assert list(source.predicate_objects(t.subject)) == [t[1:]]
+            assert source.object_counts()[t.object] == 1
+            assert source.subjects() == [t.subject]
+            assert source.objects() == [t.object]
+            assert source.predicates() == [t.predicate]
+            assert list(source.objects(*t[:2])) == [t.object]
+            assert list(source.mapped_triples(str)) == [tuple(map(str, t))]
+        assert data.freeze() is data
+        assert len(data) == 1 and Quad(*t, SHARED_GRAPH) in data
+        assert list(data.match(t.subject)) == list(data)
+        assert len(list(data.mapped_quads(str))) == 1
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        with graph_lock, dataset_lock:
+            tasks = [pool.submit(read) for _ in range(4)]
+            for task in tasks:
+                task.result(timeout=5)
+
+
+def test_freezing_a_dataset_during_a_view_write():
+    from concurrent.futures import ThreadPoolExecutor
+
+    data = Dataset()
+    view = data.graphs[0]
+    started = threading.Event()
+    resume = threading.Event()
+    t = Triple(subject(0, 0), PREDICATES[0], OBJECTS[0])
+
+    def triples():
+        started.set()
+        assert resume.wait(5)
+        yield t
+
+    with ThreadPoolExecutor() as pool:
+        write = pool.submit(view.addAll, triples())
+        assert started.wait(5)
+        data.freeze()
+        resume.set()
+        with pytest.raises(TypeError, match="frozen"):
+            write.result(timeout=5)
+    assert not view and not data

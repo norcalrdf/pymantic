@@ -8,6 +8,10 @@ All notable changes to pymantic are recorded here. The format follows
 
 ### Added
 
+- `Graph.freeze()` and `Dataset.freeze()` make a store permanently
+  read-only in place. Frozen reads skip the store lock. Graph views and
+  shallow copies share the frozen state. Use `copy.deepcopy()` to get a
+  mutable copy.
 - `pymantic.examples` includes Resource classes for schema.org SHACL
   shapes, FHIR R5 observations and OWL classes. `Observation.in_dataset()`
   keeps observations from different source graphs separate.
@@ -50,8 +54,8 @@ All notable changes to pymantic are recorded here. The format follows
   object) pairs. None of them builds a `Triple`, so they are cheaper than
   reading the same positions from `match`.
 - `Graph` and `Dataset` can be shared between threads, with or without the
-  GIL. Each call holds a lock (one per graph, or one per dataset shared by
-  its graph views) while it changes the graph or starts a read, so every
+  GIL. Each mutable store has a lock (one per graph, or one per dataset shared by
+  its graph views) held while it changes the graph or starts a read, so every
   call is atomic. There are no transactions across calls, and `addAll`
   adds in batches of 1024, each atomic. If its source raises part way, as
   a parser does at a syntax error, what the source produced before the

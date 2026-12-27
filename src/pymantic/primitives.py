@@ -21,6 +21,7 @@ __all__ = [
 ]
 
 import collections
+from contextlib import nullcontext
 import datetime
 import itertools
 from operator import itemgetter
@@ -550,19 +551,34 @@ def _subject_predicate_terms(terms, ids):
         yield terms[s], terms[p]
 
 
+_FROZEN = nullcontext()
+
+
 class _StoreState:
     """Keep the lock and dataset size shared by every handle to a store."""
 
     __slots__ = ("lock", "quad_count")
 
-    def __init__(self, quad_count=0):
-        self.lock = threading.Lock()
+    def __init__(self, quad_count=0, frozen=False):
+        self.lock = _FROZEN if frozen else threading.Lock()
         self.quad_count = quad_count
 
+    def require_writable(self):
+        # A writer may have waited on the old lock while freeze completed.
+        if self.lock is _FROZEN:
+            raise TypeError("cannot modify a frozen graph or dataset")
+
+    def freeze(self, indexes):
+        # Publish only after every view can read without merging pending adds.
+        for index in indexes:
+            index.flush()
+        self.lock = _FROZEN
+
     def __reduce__(self):
-        # Pickle and deepcopy memoize this object, so all views of the
-        # restored store get the same fresh lock.
-        return type(self), (self.quad_count,)
+        return type(self), (self.quad_count, self.lock is _FROZEN)
+
+    def __deepcopy__(self, memo):
+        return type(self)(self.quad_count)
 
 
 class Graph:
@@ -612,6 +628,25 @@ class Graph:
     def _lock(self):
         return self._state.lock
 
+    @property
+    def frozen(self):
+        """Return whether the graph's store is permanently read-only."""
+        return self._lock is _FROZEN
+
+    def freeze(self):
+        """Make this standalone graph read-only in place and return it.
+
+        For a dataset view, freeze the owning dataset instead. Use
+        ``copy.deepcopy(graph)`` for an independent mutable copy.
+        """
+        with self._lock:
+            self._check_index()
+            if not self.frozen:
+                if self._owner is not None:
+                    raise TypeError("freeze the owning dataset with dataset.freeze()")
+                self._state.freeze((self._index,))
+        return self
+
     @classmethod
     def _view(cls, uri, dictionary, index, owner):
         """Return a graph over a dictionary and index that `owner` holds.
@@ -633,7 +668,9 @@ class Graph:
         return self._uri
 
     def addAction(self, action):
-        self._actions.add(action)
+        with self._lock:
+            self._state.require_writable()
+            self._actions.add(action)
         return self
 
     def add(self, triple):
@@ -642,6 +679,7 @@ class Graph:
             # First, so a view of a removed graph raises whatever the
             # triple, and interns nothing into its dataset's dictionary.
             self._check_index()
+            self._state.require_writable()
             if not isinstance(triple, tuple) or len(triple) != 3:
                 raise TypeError(GRAPH_HOLDS_TRIPLES)
             s, p, o = triple
@@ -657,6 +695,7 @@ class Graph:
         """Remove the triple and return this graph."""
         with self._lock:
             self._check_index()
+            self._state.require_writable()
             if not isinstance(triple, tuple) or len(triple) != 3:
                 raise TypeError(GRAPH_HOLDS_TRIPLES)
             ids = self._ids(triple)
@@ -715,6 +754,7 @@ class Graph:
         no arguments removes every triple.
         """
         with self._lock:
+            self._state.require_writable()
             pattern = _pattern_ids(self._dictionary, subject, predicate, object)
             if pattern is None:
                 self._check_index()
@@ -746,6 +786,7 @@ class Graph:
         # Checked even for an empty source, which never reaches the index.
         with self._lock:
             self._check_index()
+            self._state.require_writable()
         if type(graph_or_triples) is Graph:
             graph_or_triples = graph_or_triples._term_rows()
         _add_in_batches(graph_or_triples, self._lock, self._add_batch)
@@ -753,6 +794,7 @@ class Graph:
 
     def _add_batch(self, triples):
         """Add `triples`; the caller holds the lock."""
+        self._state.require_writable()
         owner = self._owner
         if owner is not None:
             self._check_index()
@@ -1012,6 +1054,21 @@ class Dataset:
         return self._state.lock
 
     @property
+    def frozen(self):
+        """Return whether this dataset and all its views are read-only."""
+        return self._lock is _FROZEN
+
+    def freeze(self):
+        """Make the dataset and its graph views read-only in place and return it.
+
+        Freezing is permanent. Use ``copy.deepcopy(dataset)`` to edit a copy.
+        """
+        with self._lock:
+            if not self.frozen:
+                self._state.freeze(self._graphs.values())
+        return self
+
+    @property
     def _quad_count(self):
         # Share the running total so compaction after a remove never
         # needs to sum the sizes of thousands of named graphs.
@@ -1026,6 +1083,7 @@ class Dataset:
             raise TypeError(DATASET_HOLDS_QUADS)
         s, p, o, graph = quad
         with self._lock:
+            self._state.require_writable()
             intern = self._dictionary.intern
             # Terms first: one that cannot be interned must fail before
             # the quad's graph is created, or it leaves an empty graph.
@@ -1038,6 +1096,7 @@ class Dataset:
         if not isinstance(quad, tuple) or len(quad) != 4:
             raise TypeError(DATASET_HOLDS_QUADS)
         with self._lock:
+            self._state.require_writable()
             found = self._quad_ids(quad)
             if found is None:
                 raise KeyError(quad)
@@ -1056,6 +1115,7 @@ class Dataset:
         is new. The dataset keeps its own copy: later edits to `graph` do not
         reach it.
         """
+        self._state.require_writable()
         name = named if named is not None else graph.uri
         if name is None:
             raise ValueError("Graph must be named")
@@ -1063,6 +1123,7 @@ class Dataset:
         # dataset, whose reads take the same lock.
         triples = list(graph._term_rows() if type(graph) is Graph else graph)
         with self._lock:
+            self._state.require_writable()
             intern = self._dictionary.intern
             # Interned before the graph is created, as in `add`.
             ids = [(intern(s), intern(p), intern(o)) for s, p, o in triples]
@@ -1077,9 +1138,10 @@ class Dataset:
         Views of it from `graphs` raise RuntimeError from then on.
         """
         name = graph_or_uri.uri if isinstance(graph_or_uri, Graph) else graph_or_uri
-        if name is None:
-            raise ValueError("the default graph cannot be removed")
         with self._lock:
+            self._state.require_writable()
+            if name is None:
+                raise ValueError("the default graph cannot be removed")
             name_id = self._dictionary.lookup(name)
             if name_id is None or name_id not in self._graphs:
                 raise KeyError(name)
@@ -1150,6 +1212,7 @@ class Dataset:
     def removeMatches(self, subject=None, predicate=None, object=None, graph=None):
         """Remove all quads that match the given pattern."""
         with self._lock:
+            self._state.require_writable()
             pattern = _pattern_ids(self._dictionary, subject, predicate, object)
             if pattern is not None:
                 removed = False
@@ -1175,6 +1238,7 @@ class Dataset:
         not be a read of this dataset that the added quads change.
         Collect inferred quads first with ``dataset.addAll(tuple(infer(dataset)))``.
         """
+        self._state.require_writable()
         if type(dataset_or_quads) is Dataset:
             dataset_or_quads = dataset_or_quads._term_rows()
         _add_in_batches(dataset_or_quads, self._lock, self._add_batch)
@@ -1182,6 +1246,7 @@ class Dataset:
 
     def _add_batch(self, quads):
         """Add `quads`; the caller holds the lock."""
+        self._state.require_writable()
         intern = self._dictionary.intern
         for quad in quads:
             if not isinstance(quad, tuple) or len(quad) != 4:

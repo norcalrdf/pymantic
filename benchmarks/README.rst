@@ -221,6 +221,8 @@ Line-TriG                  54.20   44.11  0.812
 
 The merge also benefits from batched insertion. Public iteration still
 returns a Triple per statement. No benchmark here caches statements.
+For reproduction, 301fb47 includes the measured copy and writer code
+plus a separate fix for custom Resource matches.
 
 Resource navigation
 -------------------
@@ -275,6 +277,32 @@ traversal of plain triples. Both found 547 cross-system pair occurrences
 across 57 documents. Over three Onyx pairs from 9251483 to 21aeb62, median
 reverse time fell from 780 to 543 ms. Forward traversal took 109 and 110 ms
 respectively.
+
+Frozen Resource reads
+~~~~~~~~~~~~~~~~~~~~~
+
+Compare the same revision with a mutable graph on the baseline side and
+a frozen graph on the branch side. Both sides build the index before
+timing. Freezing and parsing are excluded.
+
+.. code-block:: sh
+
+    python3 benchmarks/submit_comparison.py --base HEAD --only frozen-resources --only frozen-shapes --pairs 5 --workers 1
+
+On Onyx with CPython 3.15.3 at 3c69843, median paired times for frozen
+reads relative to mutable reads were 0.918 for properties, 0.925 for
+scalars, 0.955 for ordered traversal, 0.964 for typed links, 0.970 for
+reverse links, 0.983 for type lookup and 0.994 for schema.org shapes.
+All result digests matched. These are single-threaded measurements.
+
+A separate five-pair comparison against 5de9658 measured the cost to
+mutable readers. The median ratio for schema.org shapes was 1.036 and
+the generated catalogue ratios ranged from 0.931 to 1.029.
+
+To reproduce these comparisons after commit cleanup, use 301fb47 for
+the mutable baseline (identical to 5de9658) and the commit that adds
+the frozen benchmarks for 3c69843. Only this README differs between
+the latter two trees.
 
 SKOS ancestor walks
 -------------------

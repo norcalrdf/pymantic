@@ -27,6 +27,8 @@ TASKS = {
     "shapes-times": ("timing", SHAPES, SHAPES + "-100", SHAPES + "-400"),
     "other": ("timing", "fhir-r5-ontology", "brick"),
     "resources": ("resource_reads",),
+    "frozen-resources": ("resource_reads",),
+    "frozen-shapes": ("sample_resources", SHAPES),
     "statements": ("statement_reads", SHAPES),
     "skos": ("skos",),
     "lcsh": ("skos", "--lcsh"),
@@ -98,6 +100,8 @@ def validate(base, new):
 
 def run_step(task, tree, pair, out):
     script, *args = TASKS[task]
+    if task.startswith("frozen-") and tree == "src":
+        args.append("--freeze")
     path = Path("base/src" if tree == "base" else "src").resolve()
     log = out / f"{task}-{pair}-{tree}.log"
     start = monotonic()
@@ -185,7 +189,9 @@ def main():
         parser.error("pairs and workers must be positive")
     # The library replaces its bulk export periodically. Keep it opt-in.
     tasks = list(
-        dict.fromkeys(args.only or [t for t in TASKS if not t.startswith("lcsh")])
+        dict.fromkeys(
+            args.only or [t for t in TASKS if not t.startswith(("lcsh", "frozen-"))]
+        )
     )
     out = Path(os.environ["ALLMYRAM_ARTIFACTS"])
     datasets = {

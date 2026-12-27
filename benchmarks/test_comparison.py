@@ -270,3 +270,10 @@ def test_statement_workloads(capsys):
         ("add-graph", "dataset-copy", "nquads"),
     ):
         assert len({results[f"{name} statements"][1] for name in group}) == 1
+
+
+def test_frozen_reads_match_mutable_reads(tmp_path):
+    mutable = comparison.run_step("resources", "src", 1, tmp_path)
+    frozen = comparison.run_step("frozen-resources", "src", 1, tmp_path)
+    comparison.validate(mutable, frozen)
+    assert "frozen" in (tmp_path / "frozen-resources-1-src.log").read_text()

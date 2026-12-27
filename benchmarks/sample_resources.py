@@ -94,6 +94,9 @@ READERS = {
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--freeze", action="store_true", help="freeze before timing reads"
+    )
     parser.add_argument("dataset", choices=READERS)
     parser.add_argument(
         "--pairs", action="store_true", help="find cross-system FHIR coding pairs"
@@ -116,6 +119,9 @@ def main():
     else:
         source = inputs.load(args.dataset)
         source.subjects()
+    if args.freeze:
+        source.freeze()
+        print("frozen source")
     read = coding_rows if args.pairs else READERS[args.dataset]
     times, rows = timed_runs(lambda: read(source), args.repeat, True)
     if not rows:

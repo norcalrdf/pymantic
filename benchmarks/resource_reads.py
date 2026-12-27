@@ -22,7 +22,7 @@ class Gallery(Resource):
     prefixes = {"m": M}
 
 
-def workloads(size):
+def workloads(size, freeze=False):
     graph = Graph()
     hall = Gallery.new(graph, M("hall"))
     works = [Painting.new(graph, M(f"work/{i}")) for i in range(size)]
@@ -40,6 +40,9 @@ def workloads(size):
     route = List(graph, head)
     # Trigger the pending merge outside the timed reads.
     assert len(list(graph.match(hall.subject, M("contains")))) == size
+    if freeze:
+        graph.freeze()
+        print("frozen graph")
 
     def scalars():
         return [(w["m:title"].value, w["m:year"].value, w["m:missing"]) for w in works]
@@ -68,13 +71,16 @@ def workloads(size):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--freeze", action="store_true", help="freeze before timing reads"
+    )
     parser.add_argument("--size", type=int, default=3000, help="number of paintings")
     parser.add_argument("--repeat", type=int, default=3, help="samples per read")
     args = parser.parse_args()
     if min(args.size, args.repeat) < 1:
         parser.error("size and repeat must be positive")
     print(f"pymantic from {pymantic.__file__}")
-    for name, read in workloads(args.size).items():
+    for name, read in workloads(args.size, args.freeze).items():
         times, result = timed_runs(read, args.repeat, True)
         if len(result) != args.size:
             raise ValueError(f"{name}: expected {args.size} results, got {len(result)}")

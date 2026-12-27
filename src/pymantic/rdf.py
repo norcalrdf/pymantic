@@ -3,6 +3,7 @@
 import logging
 
 from pymantic.primitives import (
+    RDF_DIRLANGSTRING,
     RDF_LANGSTRING,
     XSD_STRING,
     BlankNode,
@@ -22,9 +23,9 @@ import pymantic.util as util
 log = logging.getLogger(__name__)
 
 # The datatypes a literal gets from the way it is written rather than from a
-# datatype of its own: a simple literal's xsd:string and a language-tagged
-# string's rdf:langString.
-IMPLIED_DATATYPES = frozenset((XSD_STRING, RDF_LANGSTRING))
+# datatype of its own: a simple literal's xsd:string, a language-tagged
+# string's rdf:langString and a directional string's rdf:dirLangString.
+IMPLIED_DATATYPES = frozenset((XSD_STRING, RDF_LANGSTRING, RDF_DIRLANGSTRING))
 
 
 class MetaResource(type):
@@ -189,37 +190,34 @@ class Resource(metaclass=MetaResource):
             and obj.datatype == XSD_STRING
         ]
 
-    def objects_by_lang(self, predicate, lang=None):
-        """Return the objects of a predicate in the given language.
+    def objects_by_lang(self, predicate, lang=None, direction=None):
+        """Return objects matching the requested language and base direction.
 
-        If lang is None, return the objects that have any language. If lang
-        is "", return the objects with neither language nor datatype, as
-        :meth:`bare_literals` does.
+        With no language specified, match any language tag. An empty string
+        selects bare literals and ignores direction. Otherwise, direction
+        can restrict the results to ``ltr`` or ``rtl``.
         """
-        if lang:
-            return [
-                obj
-                for obj in self.graph.objects(self.subject, predicate)
-                if hasattr(obj, "language") and lang_match(lang, obj.language)
-            ]
-        elif lang == "":
+        if lang == "":
             return self.bare_literals(predicate)
-        else:
-            return [
-                obj
-                for obj in self.graph.objects(self.subject, predicate)
-                if getattr(obj, "language", None) is not None
-            ]
+        if direction is not None:
+            direction = direction.lower()
+        return [
+            obj
+            for obj in self.graph.objects(self.subject, predicate)
+            if hasattr(obj, "language")
+            and (lang_match(lang, obj.language) if lang else obj.language is not None)
+            and (direction is None or obj.direction == direction)
+        ]
 
     def objects_by_datatype(self, predicate, datatype=None):
         """Return the literal objects for a predicate, selected by datatype.
 
         With a datatype, the literals that have it. With ``""``, the simple
         literals, as :meth:`bare_literals` returns them. With None, the
-        literals whose datatype is neither xsd:string nor rdf:langString,
-        the two a literal has when it is written without a datatype. A
-        literal written ``"v"^^xsd:string`` is the same term as ``"v"``, so
-        it is left out too.
+        literals whose datatype is outside the three implied datatypes
+        ``xsd:string``, ``rdf:langString`` and ``rdf:dirLangString``.
+        This also excludes an explicit ``"v"^^xsd:string``, which denotes
+        the same term as ``"v"``.
         """
         if datatype:
             return [
@@ -292,6 +290,10 @@ class Resource(metaclass=MetaResource):
 
         resource['rdfs:label', 'en']
 
+        A scalar selects preferred-language literals first, then IRIs, blank
+        nodes and triple terms together, then typed literals, then plain
+        strings. Ties raise ValueError. A triple term is returned unchanged.
+
         Passing in a value of None will result in all values for the predicate
         in question being returned.
         """
@@ -321,6 +323,9 @@ class Resource(metaclass=MetaResource):
 
         Return 'self', for easy chaining.
 
+        A single Triple can replace a scalar value. Language and datatype
+        filters require a matching literal.
+
         1) Setting a predicate without a filter replaces the set of all objects
            for that predicate. The exception is assigning a Literal object with
            a language to a scalar predicate. This will only replace objects that
@@ -337,8 +342,8 @@ class Resource(metaclass=MetaResource):
         3) Attempting to set a literal that doesn't make sense will raise a
            ValueError. For example, including an english or dateTime literal
            when setting a predicate's objects using a French language filter
-           will result in a ValueError. Object references are always acceptable
-           to include.
+           will result in a ValueError. Triple terms can only be assigned
+           without a language, datatype or class filter.
         """
         predicate, lang, datatype, rdf_class = self._interpret_key(key)
         value = literalize(self.graph, value, lang, datatype)
@@ -426,7 +431,7 @@ class Resource(metaclass=MetaResource):
         """
         if obj is None:
             return None
-        if isinstance(obj, Literal):
+        if isinstance(obj, (Literal, Triple)):
             return obj
         types = frozenset(graph.objects(obj, cls.resolve("rdf:type")))
         python_classes = tuple(
@@ -496,7 +501,7 @@ class Resource(metaclass=MetaResource):
                     plain.append(obj)
                 else:
                     typed.append(obj)
-            elif isinstance(obj, (NamedNode, BlankNode)):
+            elif isinstance(obj, (NamedNode, BlankNode, Triple)):
                 resources.append(obj)
         return preferred or resources or typed or plain
 
@@ -527,6 +532,14 @@ class Resource(metaclass=MetaResource):
             raise KeyError("Invalid key: " + repr(key))
         return predicate, objects
 
+    def _scalar_references(self, predicate):
+        """Collect the nonliteral values replaced by a scalar language assignment."""
+        return [
+            obj
+            for obj in self.graph.objects(self.subject, predicate)
+            if isinstance(obj, (NamedNode, BlankNode, Triple))
+        ]
+
     def _objects_for_implicit_set(self, predicate, value):
         """Find the objects to remove for a set with implicit type information.
 
@@ -534,7 +547,7 @@ class Resource(metaclass=MetaResource):
         """
         if (
             isinstance(value, frozenset)
-            or (isinstance(value, tuple) and not isinstance(value, Literal))
+            or (isinstance(value, tuple) and not isinstance(value, (Literal, Triple)))
         ) and predicate in self.scalars:
             raise ValueError("Cannot store sequences in scalars")
         elif (
@@ -543,7 +556,7 @@ class Resource(metaclass=MetaResource):
             return (
                 self.objects_by_lang(predicate, value.language)
                 + self.objects_by_datatype(predicate)
-                + self.objects_by_type(predicate)
+                + self._scalar_references(predicate)
                 + self.bare_literals(predicate)
             )
         else:
@@ -560,7 +573,7 @@ class Resource(metaclass=MetaResource):
             return (
                 self.objects_by_lang(predicate, lang)
                 + self.objects_by_datatype(predicate)
-                + self.objects_by_type(predicate)
+                + self._scalar_references(predicate)
             )
         elif lang and predicate not in self.scalars:
             return self.objects_by_lang(predicate, lang) + self.objects_by_type(
@@ -623,7 +636,7 @@ def literalize(graph, value, lang, datatype):
         isinstance(value, set)
         or isinstance(value, frozenset)
         or isinstance(value, list)
-        or (isinstance(value, tuple) and not isinstance(value, Literal))
+        or (isinstance(value, tuple) and not isinstance(value, (Literal, Triple)))
     ):
         return frozenset(objectify_value(graph, v, lang, datatype) for v in value)
     else:
@@ -631,10 +644,10 @@ def literalize(graph, value, lang, datatype):
 
 
 def objectify_value(graph, value, lang=None, datatype=None):
-    """Convert a single value into either a Literal or a Resource."""
+    """Convert a single value into a Literal, a Resource or a triple term."""
     if isinstance(value, BlankNode) or isinstance(value, NamedNode):
         return Resource.classify(graph, value)
-    elif isinstance(value, Literal) or isinstance(value, Resource):
+    elif isinstance(value, (Literal, Triple, Resource)):
         return value
     elif isinstance(value, str):
         return Literal(value, language=lang, datatype=datatype)
@@ -644,6 +657,8 @@ def objectify_value(graph, value, lang=None, datatype=None):
 
 def check_objects(graph, value, lang, datatype, rdf_class):
     """Check that value, or each item in it, fits the explicit access key."""
+    if isinstance(value, Triple):
+        return False
     if isinstance(value, frozenset) or (
         isinstance(value, tuple) and not isinstance(value, Literal)
     ):
@@ -653,7 +668,7 @@ def check_objects(graph, value, lang, datatype, rdf_class):
                     lang
                     and (not hasattr(v, "language") or not lang_match(v.language, lang))
                 )
-                or (datatype and v.datatype != datatype)
+                or (datatype and getattr(v, "datatype", None) != datatype)
                 or (rdf_class and not isinstance(v, rdf_class))
             ):
                 return False

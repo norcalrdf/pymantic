@@ -62,9 +62,13 @@ graphName    ::= IRIREF | BLANK_NODE_LABEL
 `EOL` and comments are the [RDF 1.2 N-Triples](https://www.w3.org/TR/rdf12-n-triples/) productions, with the
 same whitespace and comment rules, so Line-TriG has every term N-Triples
 has, including triple terms and directional language-tagged strings.
-pymantic's reader accepts the RDF 1.1 N-Triples terms its N-Triples parser
-accepts; it will read triple terms and directional language-tagged strings
-once the RDF 1.2 work adds them to that parser.
+Pymantic reads and writes both triple terms and directional language-tagged strings.
+
+Line-TriG is the only format pymantic reads and writes that holds every
+RDF 1.2 dataset. N-Quads cannot write an empty named graph, and N-Triples
+and Turtle hold one graph. Turtle's missing reifiers and annotations are
+shorthand for triples that Line-TriG writes out, so they cost no
+expressiveness.
 
 ### Why it is valid TriG
 

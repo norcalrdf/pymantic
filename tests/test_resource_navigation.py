@@ -252,3 +252,51 @@ def test_incoming_links_respect_a_graphs_custom_match():
     graph.add(Triple(M("gallery"), M("private"), work.subject))
     graph.add(Triple(M("gallery"), M("contains"), work.subject))
     assert list(work.object_of()) == [(Resource(graph, M("gallery")), M("contains"))]
+
+
+def test_scalar_triple_term_replaces_one_value(graph):
+    hall = Gallery.new(graph, M("hall"))
+    term = Triple(M("work"), M("title"), Literal("East", "en"))
+    hall["m:title"] = "West"
+    hall["m:title"] = term
+    assert hall["m:title"] == hall.get_scalar("m:title") == term
+    assert list(hall["m:title", None]) == [term]
+    assert "m:title" in hall
+    with pytest.raises(ValueError, match="sequences"):
+        hall["m:title"] = [term]
+    del hall["m:title"]
+    assert "m:title" not in hall
+
+
+def test_scalar_triple_term_priority(graph):
+    hall = Gallery.new(graph, M("hall"))
+    term = Triple(M("work"), M("year"), Literal(1980))
+    for obj in (Literal(23), term, Literal("East", "en")):
+        graph.add(Triple(hall.subject, M("title"), obj))
+    assert hall["m:title"] == Literal("East", "en")
+    del hall["m:title"]
+    assert hall["m:title"] == term
+    graph.add(Triple(hall.subject, M("title"), M("annex")))
+    with pytest.raises(ValueError, match="more than one"):
+        hall["m:title"]
+    del hall["m:title"]
+    assert hall["m:title"] == Literal(23)
+
+
+@pytest.mark.parametrize("key", ["m:title", ("m:title", "en")])
+def test_language_assignment_replaces_scalar_triple_term(graph, key):
+    hall = Gallery.new(graph, M("hall"))
+    term = Triple(M("work"), M("year"), Literal(1980))
+    graph.add(Triple(hall.subject, M("title"), term))
+    hall[key] = Literal("East", "en")
+    assert list(hall["m:title", None]) == [Literal("East", "en")]
+
+
+@pytest.mark.parametrize("qualifier", ["en", M("datatype")])
+@pytest.mark.parametrize("wrap", [lambda term: term, lambda term: [term]])
+def test_scalar_literal_filter_rejects_triple_term(graph, qualifier, wrap):
+    hall = Gallery.new(graph, M("hall"))
+    hall["m:title"] = "East"
+    with pytest.raises(ValueError, match="Improper value"):
+        hall["m:title", qualifier] = wrap(Triple(M("work"), M("year"), Literal(1980)))
+    assert hall["m:title"] == Literal("East", "en")

@@ -177,3 +177,11 @@ def test_smart_urljoin_resolves_like_resolve_iri():
 )
 def test_strips_to_relative_reference(base, iri, expected):
     assert strips_to_relative_reference(base, iri) is expected
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_language_shortcuts_are_absent(language):
+    from pymantic import util
+
+    assert language not in util.__all__
+    assert not hasattr(util, language)

@@ -60,6 +60,15 @@ All notable changes to pymantic are recorded here. The format follows
   adds in batches of 1024, each atomic. If its source raises part way, as
   a parser does at a syntax error, what the source produced before the
   error is added.
+- Scalar Resource predicates accept one triple term and return it unchanged.
+  Triple terms have the same priority as IRIs and blank nodes.
+- RDF 1.2 triple terms and base direction. A `Triple` may be the object of a
+  triple, and `Literal` has a fourth field, `direction` (`"ltr"` or
+  `"rtl"`), for `rdf:dirLangString` literals. `createLiteral` and
+  `Resource.objects_by_lang` take `direction=`. N-Triples, N-Quads,
+  Line-TriG and Turtle read and write triple terms and base direction, and
+  `pymantic.compare` and `stable=True` handle graphs that hold them. Line-TriG
+  is the only format that holds every RDF 1.2 dataset.
 
 ### Security
 
@@ -229,6 +238,16 @@ All notable changes to pymantic are recorded here. The format follows
   raises `KeyError` for a quad in a graph the dataset does not have. An
   empty named graph is part of a dataset and is counted by
   `pymantic.compare`, so a query must not bring one into being.
+- `Literal` is a four-field tuple: code that unpacks a literal as
+  `(value, language, datatype)` breaks and must also take `direction`.
+- A base direction must be lowercase, `--ltr` or `--rtl`, in N-Triples,
+  N-Quads and Turtle; the W3C suites reject `--LTR`.
+- The W3C RDF 1.2 expected-failure list shrank by 49 tests: 24 N-Triples and
+  N-Quads, 15 Turtle parser, and 10 Turtle writer round-trip and stable
+  output.
+- `pyoxigraph` joined the `testing` extra, on CPython outside Pyodide, as the
+  oracle that compares graphs holding RDF 1.2 terms; rdflib cannot represent
+  them.
 
 ### Fixed
 
@@ -294,6 +313,10 @@ All notable changes to pymantic are recorded here. The format follows
   as `<b>` and read back as `<http://x/b>`.
 
 ### Removed
+
+- Replace `pymantic.util.en(value)` and `pymantic.util.de(value)` with
+  `Literal(value, language="en")` and `Literal(value, language="de")`
+  from `pymantic.primitives`, respectively.
 
 - `pymantic.sparql.UpdateableGraphStore` and `PatchableGraphStore`. They
   relied on Python 2 URL functions and have not worked on Python 3.

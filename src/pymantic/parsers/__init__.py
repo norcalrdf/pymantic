@@ -9,15 +9,22 @@ from .lark import (
 
 __all__ = ["ntriples_parser", "nquads_parser", "linetrig_parser", "turtle_parser"]
 
-# JSON-LD support depends on pyld, an optional extra, so it is imported only
-# when asked for, and star imports offer it only when pyld is installed.
-if find_spec("pyld") is not None:
-    __all__.append("jsonld_parser")
+_JSONLD_EXPORTS = (
+    "Diagnostic",
+    "JSONLDError",
+    "JSONLDParser",
+    "Location",
+    "jsonld_parser",
+    "requests_loader",
+    "soup_elements",
+)
+if find_spec("jiter") is not None:
+    __all__.extend(_JSONLD_EXPORTS)
 
 
 def __getattr__(name):
-    if name == "jsonld_parser":
-        from .jsonld import jsonld_parser
+    if name in _JSONLD_EXPORTS:
+        from . import jsonld
 
-        return jsonld_parser
+        return getattr(jsonld, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

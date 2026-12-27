@@ -12,7 +12,9 @@ python -m pip install pymantic
 ```
 
 For JSON-LD, install the optional parser dependencies with
-`python -m pip install 'pymantic[jsonld]'`.
+`python -m pip install 'pymantic[jsonld]'`. To extract JSON-LD from HTML,
+install `python -m pip install 'pymantic[html]'` instead. It includes the
+JSON-LD parser and Selectolax.
 
 ## Read and write a graph
 

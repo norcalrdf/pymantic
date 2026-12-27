@@ -6,7 +6,7 @@ build:
     python: "3.14"
   jobs:
     install:
-      - python -m pip install -r docs/requirements.txt '.[jsonld]'
+      - python -m pip install -r docs/requirements.txt '.[html]'
     build:
       html:
         - python -m doctest docs/index.md docs/modules/*.md src/pymantic/primitives.py scripts/docstrings.py

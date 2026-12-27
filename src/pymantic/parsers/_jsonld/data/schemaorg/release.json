@@ -1,0 +1,12 @@
+{
+  "credit": "Schema.org, original context and derived enumeration ranges",
+  "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "sha256": {
+    "context.jsonld": "d8167890b056bc7c71eb39b30cbb4816490d5e671371ba50a5a633d1bc36961a",
+    "enumerations.json": "46907ef1625ccd9575b88be5a66c6e37b61dd8a6ed3a35b517e1fe161a407d08",
+    "schemaorg-current-http.nt": "20f3f1ced2738f21793e472cc4daa264b0559b951511b5045eb2249b3a989f13",
+    "schemaorgcontext.jsonld": "d8167890b056bc7c71eb39b30cbb4816490d5e671371ba50a5a633d1bc36961a"
+  },
+  "source": "https://raw.githubusercontent.com/schemaorg/schemaorg/c302e440e62f159efed38987b74f716de77ec078/data/releases/30.0/",
+  "terms": "https://schema.org/docs/terms.html"
+}

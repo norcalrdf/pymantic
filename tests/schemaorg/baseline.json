@@ -1,0 +1,263 @@
+[
+  {
+    "name": "https://schema.org",
+    "category": "ordinary",
+    "evidence": "derived",
+    "source": "https://schema.org/docs/developers.html",
+    "reviewed": "2026-12-26",
+    "base": "https://example.org/page",
+    "observation": "Use the official context and HTTP vocabulary.",
+    "input": {
+      "@context": "https://schema.org",
+      "@id": "urn:a",
+      "@type": "Person",
+      "name": "Ada"
+    },
+    "strict": [
+      "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> .",
+      "<urn:a> <http://schema.org/name> \"Ada\" ."
+    ],
+    "schema": [
+      "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> .",
+      "<urn:a> <http://schema.org/name> \"Ada\" ."
+    ],
+    "diagnostics": []
+  },
+  {
+    "name": "http://schema.org",
+    "category": "ordinary",
+    "evidence": "derived",
+    "source": "https://schema.org/docs/developers.html",
+    "reviewed": "2026-12-26",
+    "base": "https://example.org/page",
+    "observation": "Use the official context and HTTP vocabulary.",
+    "input": {
+      "@context": "http://schema.org",
+      "@id": "urn:a",
+      "@type": "Person",
+      "name": "Ada"
+    },
+    "strict": [
+      "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> .",
+      "<urn:a> <http://schema.org/name> \"Ada\" ."
+    ],
+    "schema": [
+      "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> .",
+      "<urn:a> <http://schema.org/name> \"Ada\" ."
+    ],
+    "diagnostics": []
+  },
+  {
+    "name": "https://schema.org/",
+    "category": "ordinary",
+    "evidence": "derived",
+    "source": "https://schema.org/docs/developers.html",
+    "reviewed": "2026-12-26",
+    "base": "https://example.org/page",
+    "observation": "Use the official context and HTTP vocabulary.",
+    "input": {
+      "@context": "https://schema.org/",
+      "@id": "urn:a",
+      "@type": "Person",
+      "name": "Ada"
+    },
+    "strict": [
+      "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> .",
+      "<urn:a> <http://schema.org/name> \"Ada\" ."
+    ],
+    "schema": [
+      "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> .",
+      "<urn:a> <http://schema.org/name> \"Ada\" ."
+    ],
+    "diagnostics": []
+  },
+  {
+    "name": "http://schema.org/",
+    "category": "ordinary",
+    "evidence": "derived",
+    "source": "https://schema.org/docs/developers.html",
+    "reviewed": "2026-12-26",
+    "base": "https://example.org/page",
+    "observation": "Use the official context and HTTP vocabulary.",
+    "input": {
+      "@context": "http://schema.org/",
+      "@id": "urn:a",
+      "@type": "Person",
+      "name": "Ada"
+    },
+    "strict": [
+      "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> .",
+      "<urn:a> <http://schema.org/name> \"Ada\" ."
+    ],
+    "schema": [
+      "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> .",
+      "<urn:a> <http://schema.org/name> \"Ada\" ."
+    ],
+    "diagnostics": []
+  },
+  {
+    "name": "full predicate",
+    "category": "missing context",
+    "evidence": "published",
+    "source": "https://github.com/schemaorg/schemaorg/discussions/3355",
+    "reviewed": "2026-12-26",
+    "base": "https://example.org/page",
+    "observation": "The reported example uses an absolute predicate without a context and coerces the bare enumeration member.",
+    "input": {
+      "@id": "urn:a",
+      "http://schema.org/actionStatus": "CompletedActionStatus"
+    },
+    "strict": [
+      "<urn:a> <http://schema.org/actionStatus> \"CompletedActionStatus\" ."
+    ],
+    "schema": [
+      "<urn:a> <http://schema.org/actionStatus> <http://schema.org/CompletedActionStatus> ."
+    ],
+    "diagnostics": [
+      [
+        "enum-iri",
+        "/http:~1~1schema.org~1actionStatus"
+      ]
+    ]
+  },
+  {
+    "name": "bare enumeration",
+    "category": "unexpected value",
+    "evidence": "published",
+    "source": "https://github.com/schemaorg/schemaorg/discussions/3355",
+    "reviewed": "2026-12-26",
+    "base": "https://example.org/page",
+    "observation": "The validator recognizes the bare enumeration member in the property range.",
+    "input": {
+      "@context": "https://schema.org",
+      "@id": "urn:a",
+      "actionStatus": "CompletedActionStatus"
+    },
+    "strict": [
+      "<urn:a> <http://schema.org/actionStatus> \"CompletedActionStatus\" ."
+    ],
+    "schema": [
+      "<urn:a> <http://schema.org/actionStatus> <http://schema.org/CompletedActionStatus> ."
+    ],
+    "diagnostics": [
+      [
+        "enum-iri",
+        "/actionStatus"
+      ]
+    ]
+  },
+  {
+    "name": "invalid context",
+    "category": "malformed context",
+    "evidence": "control",
+    "source": "https://www.w3.org/TR/json-ld11-api/",
+    "reviewed": "2026-12-26",
+    "base": "https://example.org/page",
+    "observation": "No verified recovery for numeric contexts. Preserve the standard error.",
+    "input": {
+      "@context": 17,
+      "@id": "urn:a"
+    },
+    "strict": "invalid local context",
+    "schema": "invalid local context",
+    "diagnostics": []
+  },
+  {
+    "name": "unsupported URL",
+    "category": "foreign context",
+    "evidence": "derived",
+    "source": "https://schema.org/docs/validator.html",
+    "reviewed": "2026-12-26",
+    "base": "https://example.org/page",
+    "observation": "The validator ignores foreign remote contexts. Keep an absolute predicate independently of the unsupported context.",
+    "input": {
+      "@context": "https://example.org/ctx",
+      "@id": "urn:a",
+      "http://schema.org/name": "Ada"
+    },
+    "strict": "loading remote context failed",
+    "schema": [
+      "<urn:a> <http://schema.org/name> \"Ada\" ."
+    ],
+    "diagnostics": [
+      [
+        "ignored-context",
+        "/@context"
+      ]
+    ]
+  },
+  {
+    "name": "author text",
+    "category": "text for entity",
+    "evidence": "control",
+    "source": "https://schema.org/docs/validator.html",
+    "reviewed": "2026-12-26",
+    "base": "https://example.org/page",
+    "observation": "The validator documents text heuristics without specifying the graph here. Preserve the literal.",
+    "input": {
+      "@context": "https://schema.org",
+      "@id": "urn:a",
+      "author": "Ada"
+    },
+    "strict": [
+      "<urn:a> <http://schema.org/author> \"Ada\" ."
+    ],
+    "schema": [
+      "<urn:a> <http://schema.org/author> \"Ada\" ."
+    ],
+    "diagnostics": []
+  },
+  {
+    "name": "unknown enum sibling",
+    "category": "mixed siblings",
+    "evidence": "derived",
+    "source": "https://github.com/schemaorg/schemaorg/discussions/3355",
+    "reviewed": "2026-12-26",
+    "base": "https://example.org/page",
+    "observation": "Apply coercion only to valid enumeration members.",
+    "input": {
+      "@context": "https://schema.org",
+      "@id": "urn:a",
+      "actionStatus": [
+        "Other",
+        "CompletedActionStatus"
+      ],
+      "name": "Ada"
+    },
+    "strict": [
+      "<urn:a> <http://schema.org/name> \"Ada\" .",
+      "<urn:a> <http://schema.org/actionStatus> \"Other\" .",
+      "<urn:a> <http://schema.org/actionStatus> \"CompletedActionStatus\" ."
+    ],
+    "schema": [
+      "<urn:a> <http://schema.org/name> \"Ada\" .",
+      "<urn:a> <http://schema.org/actionStatus> \"Other\" .",
+      "<urn:a> <http://schema.org/actionStatus> <http://schema.org/CompletedActionStatus> ."
+    ],
+    "diagnostics": [
+      [
+        "enum-iri",
+        "/actionStatus/1"
+      ]
+    ]
+  },
+  {
+    "name": "combined statements",
+    "category": "multiple scripts",
+    "evidence": "derived",
+    "source": "https://schema.org/docs/validator.html",
+    "reviewed": "2026-12-26",
+    "base": "https://example.org/page",
+    "observation": "Combine JSON-LD script elements by subject.",
+    "input": "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@id\":\"urn:a\",\"name\":\"Ada\"}</script>\n<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@id\":\"urn:a\",\"@type\":\"Person\"}</script>",
+    "strict": [
+      "<urn:a> <http://schema.org/name> \"Ada\" .",
+      "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> ."
+    ],
+    "schema": [
+      "<urn:a> <http://schema.org/name> \"Ada\" .",
+      "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> ."
+    ],
+    "diagnostics": []
+  }
+]

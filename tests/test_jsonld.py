@@ -8,19 +8,19 @@ make the parsing host issue arbitrary HTTP requests.
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import pytest
+import sys
 import threading
-import uuid
 
 # JSON-LD support is the optional jsonld extra.
-pytest.importorskip("pyld", reason="needs the jsonld extra")
-
-from pyld.jsonld import JsonLdError, requests_document_loader  # noqa: E402
+pytest.importorskip("jiter", reason="needs the jsonld extra")
 
 from pymantic.parsers import jsonld_parser  # noqa: E402
 from pymantic.parsers.jsonld import (  # noqa: E402
+    JSONLDError,
     PyLDLoader,
     RemoteContextsDisabledError,
     UnsafePyLDLoader,
+    requests_loader,
 )
 from pymantic.primitives import (  # noqa: E402
     Dataset,
@@ -59,14 +59,14 @@ class ContextServer(HTTPServer):
         self.requests = []
 
     def context_url(self):
-        # pyld caches resolved contexts by URL process-wide, so every test gets
-        # a unique URL to keep one test's fetch from satisfying another's.
         host, port = self.server_address
-        return "http://%s:%d/%s/ctx.jsonld" % (host, port, uuid.uuid4().hex)
+        return f"http://{host}:{port}/ctx.jsonld"
 
 
 @pytest.fixture
 def context_server():
+    if sys.platform == "emscripten":
+        pytest.skip("Pyodide cannot run a threaded HTTP server")
     server = ContextServer(("127.0.0.1", 0), ContextHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -91,12 +91,13 @@ def test_remote_context_refused_by_default(context_server):
     assert context_server.requests == []
     assert "remote JSON-LD contexts is disabled" in str(excinfo.value)
     assert "document_loader" in str(excinfo.value)
-    assert isinstance(excinfo.value, JsonLdError)
+    assert isinstance(excinfo.value, JSONLDError)
+    assert excinfo.value.url == document["@context"]
 
 
 def test_remote_context_loaded_with_constructor_loader(context_server):
     document = remote_context_document(context_server.context_url())
-    parser = PyLDLoader(document_loader=requests_document_loader())
+    parser = PyLDLoader(document_loader=requests_loader)
 
     dataset = parser.parse_json(document)
 
@@ -109,7 +110,7 @@ def test_remote_context_loaded_with_options_loader(context_server):
     document = remote_context_document(context_server.context_url())
 
     dataset = PyLDLoader().parse_json(
-        document, options={"documentLoader": requests_document_loader()}
+        document, options={"documentLoader": requests_loader}
     )
 
     assert len(context_server.requests) == 1
@@ -119,12 +120,12 @@ def test_remote_context_loaded_with_options_loader(context_server):
 
 def test_options_loader_overrides_constructor_loader(context_server):
     document = remote_context_document(context_server.context_url())
-    parser = PyLDLoader(document_loader=requests_document_loader())
+    parser = PyLDLoader(document_loader=requests_loader)
 
     def refuse(url, options):
         raise RuntimeError("options loader must win")
 
-    with pytest.raises(JsonLdError):
+    with pytest.raises(JSONLDError, match="options loader must win"):
         parser.parse_json(document, options={"documentLoader": refuse})
 
     assert context_server.requests == []
@@ -176,7 +177,7 @@ def test_unsafe_loader_accepts_explicit_loader(context_server):
 
     def recording_loader(url, options):
         seen.append(url)
-        return requests_document_loader()(url, options)
+        return requests_loader(url, options)
 
     dataset = UnsafePyLDLoader(document_loader=recording_loader).parse_json(document)
 
@@ -186,8 +187,7 @@ def test_unsafe_loader_accepts_explicit_loader(context_server):
 
 
 def test_literal_shapes_are_normalized_terms():
-    """pyld hands every literal a datatype, including the rdf:langString of a
-    language-tagged string, which must reach Literal alongside its language."""
+    """Language-tagged literals carry both their language and rdf:langString."""
     from pymantic.primitives import RDF_LANGSTRING
 
     document = {
